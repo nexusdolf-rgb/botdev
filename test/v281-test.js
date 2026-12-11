@@ -39,7 +39,7 @@ check('module Hoxera AI RETIRÉ de la navigation (v289)', !dash.includes("['ai',
 console.log('— 4. Version —');
 const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-check('index.html : ?v=406g référencé 10 fois', (index.match(/\?v=406g/g) || []).length === 10);
-check('sw.js : cache « hoxera-v406 »', sw.includes("const CACHE = 'hoxera-v406g';"));
+check('index.html : ?v=406h référencé 10 fois', (index.match(/\?v=406h/g) || []).length === 10);
+check('sw.js : cache « hoxera-v406 »', sw.includes("const CACHE = 'hoxera-v406h';"));
 
 console.log(`\n🎉 v281 — ${ok} vérifications OK : un seul espace de réglages du bot, clair et sain.`);

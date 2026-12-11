@@ -48,8 +48,8 @@ async function main() {
   console.log('— 1. Version —');
   const index = fs.readFileSync(path.join(RACINE, 'public', 'index.html'), 'utf8');
   const sw = fs.readFileSync(path.join(RACINE, 'public', 'sw.js'), 'utf8');
-  check(`index.html : ?v=${VERSION} référencé 10 fois`, (index.match(/\?v=406g/g) || []).length === 10);
-  check('service worker au même cache', sw.includes("const CACHE = 'hoxera-v406g';"));
+  check(`index.html : ?v=${VERSION} référencé 10 fois`, (index.match(/\?v=406h/g) || []).length === 10);
+  check('service worker au même cache', sw.includes("const CACHE = 'hoxera-v406h';"));
 
   console.log('— 2. Un seul message, la note en dessous —');
   envois = [];

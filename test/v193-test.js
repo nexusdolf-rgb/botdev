@@ -41,9 +41,9 @@ const check = (label, ok) => {
   check('app.js : aide « HOXERA_TOKEN »', read('public/js/app.js').includes('<b>HOXERA_TOKEN</b>'));
   const indexHtml = read('public/index.html');
   const swSource = read('public/sw.js');
-  check('index.html : version v193 référencée 10 fois', (indexHtml.match(/\?v=406g/g) || []).length === 10);
+  check('index.html : version v193 référencée 10 fois', (indexHtml.match(/\?v=406h/g) || []).length === 10);
   check('index.html : plus aucune référence v192', !indexHtml.includes('?v=192'));
-  check('sw.js : cache v193', swSource.includes("const CACHE = 'hoxera-v406g';"));
+  check('sw.js : cache v193', swSource.includes("const CACHE = 'hoxera-v406h';"));
 
   // ================= 2. /say protégé =================
   console.log('\n2️⃣  /say : réservé aux administrateurs');
@@ -87,13 +87,16 @@ const check = (label, ok) => {
   check('/8ball : reste public (aucune permission requise)', !!ballPayload && !ballPayload.default_member_permissions);
 
   // ================= 3. /meme robuste =================
+  // v406h : l'API renvoie désormais une LISTE de posts sûrs (et non un post au
+  // hasard) ; les messages d'erreur ont été précisés. L'intention du test ne
+  // change pas : aucune panne ne doit casser la commande.
   console.log('\n3️⃣  /meme : API externe gérée proprement');
   const realFetch = global.fetch;
   try {
     sent.length = 0;
     global.fetch = async () => { throw new Error('API down'); };
     await premade.handlePremadePrefix(BOT, entry, mkMsg(adminMember), 'meme', '');
-    check('/meme : panne réseau → message propre', sent.length === 1 && String(sent[0].content || '').includes('😢 Impossible'));
+    check('/meme : panne réseau → message propre', sent.length === 1 && String(sent[0].content || '').startsWith('😢'));
 
     sent.length = 0;
     const abortErr = new Error('aborted'); abortErr.name = 'AbortError';
@@ -104,18 +107,22 @@ const check = (label, ok) => {
     sent.length = 0;
     global.fetch = async () => new Response('service unavailable', { status: 500 });
     await premade.handlePremadePrefix(BOT, entry, mkMsg(adminMember), 'meme', '');
-    check('/meme : HTTP 500 → message propre', sent.length === 1 && String(sent[0].content || '').includes('😢 Impossible'));
+    check('/meme : HTTP 500 → message propre', sent.length === 1 && String(sent[0].content || '').startsWith('😢'));
 
     sent.length = 0;
-    global.fetch = async () => new Response(JSON.stringify({ title: 'Sans image' }), { headers: { 'content-type': 'application/json' } });
+    global.fetch = async () => new Response(JSON.stringify({ memes: [{ title: 'Sans image', url: '' }] }), { headers: { 'content-type': 'application/json' } });
     await premade.handlePremadePrefix(BOT, entry, mkMsg(adminMember), 'meme', '');
-    check('/meme : données invalides (pas d\'image) → message propre', sent.length === 1 && String(sent[0].content || '').includes('😢 Impossible'));
+    check('/meme : données invalides (pas d\'image) → message propre', sent.length === 1 && String(sent[0].content || '').startsWith('😢'));
 
     sent.length = 0;
-    global.fetch = async () => new Response(JSON.stringify({ title: 'Bon meme', url: 'https://i.redd.it/x.png', subreddit: 'memes' }), { headers: { 'content-type': 'application/json' } });
+    global.fetch = async () => new Response(JSON.stringify({ memes: [
+      { title: 'Porno amateur', url: 'https://i.redd.it/z.png', nsfw: false, postLink: 'https://redd.it/z' },
+      { title: 'Bon meme', url: 'https://i.redd.it/x.png', subreddit: 'memesfr', nsfw: false, postLink: 'https://redd.it/x' },
+    ] }), { headers: { 'content-type': 'application/json' } });
     await premade.handlePremadePrefix(BOT, entry, mkMsg(adminMember), 'meme', '');
     const memeEmb = sent[0] && sent[0].embeds && sent[0].embeds[0];
     check('/meme : données valides → embed titre + image', !!memeEmb && memeEmb.data.title === 'Bon meme' && memeEmb.data.image && memeEmb.data.image.url === 'https://i.redd.it/x.png');
+    check('/meme : le post interdit de la même liste est écarté', sent.length === 1 && !!memeEmb && memeEmb.data.title === 'Bon meme');
   } finally {
     global.fetch = realFetch;
   }

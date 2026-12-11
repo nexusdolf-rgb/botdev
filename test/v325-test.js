@@ -19,8 +19,8 @@ const iDd = js.indexOf('Dashboard.dropdownMenu =');
 const chunk = js.slice(iDd, js.indexOf('Dashboard.enhanceSelect =', iDd));
 
 console.log('— 1. Pins de version v325 —');
-check('index.html : ?v=406g ×10', (html.match(/\?v=406g/g) || []).length === 10);
-check('sw.js : cache hoxera-v406g', sw.includes("const CACHE = 'hoxera-v406g';"));
+check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
+check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
 check('index.html : plus aucune ?v=324', !html.includes('?v=324'));
 
 console.log('— 2. Le champ de recherche n’est plus recréé —');

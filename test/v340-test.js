@@ -28,8 +28,8 @@ const panels = require('../server/discord/panels');
 const changelog = require('../server/discord/changelog');
 
 console.log('— 1. Pins v340 —');
-check('index.html : ?v=406g ×10', (html.match(/\?v=406g/g) || []).length === 10);
-check('sw.js : cache hoxera-v406g', sw.includes("const CACHE = 'hoxera-v406g';"));
+check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
+check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
 check('index.html : plus aucune ?v=339', !html.includes('?v=339'));
 check('VERSION ≥ 340', changelog.VERSION >= 340);
 check('journal v340 : au moins 1 nouveauté', Array.isArray(changelog.NOTES.new) && changelog.NOTES.new.length >= 1);

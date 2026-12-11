@@ -159,8 +159,8 @@ console.log('\n— Section 3 : comportement onChannelCreate —');
   console.log('\n— Section 6 : bump v301 —');
   const index = racine('public/index.html');
   const sw = racine('public/sw.js');
-  check('index.html : ?v=406g ×10', (index.match(/\?v=406g/g) || []).length === 10);
-  check('sw.js : CACHE hoxera-v406g', sw.includes("const CACHE = 'hoxera-v406g';"));
+  check('index.html : ?v=406h ×10', (index.match(/\?v=406h/g) || []).length === 10);
+  check('sw.js : CACHE hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
   check('aucune référence v=300 restante', !index.includes('?v=300') && !sw.includes('botdev-v300'));
 
   fs.rmSync(TMP, { recursive: true, force: true });

@@ -27,8 +27,8 @@ const idx = racine('server/index.js');
 const ac = racine('server/discord/autoclean.js');
 
 console.log('— 1. Pins de version v317 —');
-check('index.html : ?v=406g ×10', (html.match(/\?v=406g/g) || []).length === 10);
-check('sw.js : cache hoxera-v406g', sw.includes("const CACHE = 'hoxera-v406g';"));
+check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
+check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
 check('index.html : plus aucune ?v=316', !html.includes('?v=316'));
 
 console.log('— 2. Dashboard : le module est là —');

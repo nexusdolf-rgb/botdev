@@ -252,12 +252,13 @@ check('mono-section 4096 max non touchée', ui.embed({ description: 'x'.repeat(4
   const exSrc = src('extra.js');
   check('jeux & demandes courts : sections:false (pas de trait orphelin)',
     (exSrc.match(/sections: false/g) || []).length >= 5);
-  // /meme : sources FRANCOPHONES en priorité (titres en français), jamais NSFW.
+  // /meme (v406h) : sources FRANCOPHONES uniquement, filtrées, jamais NSFW et
+  // jamais politiques. r/FrenchMemes a été retiré (contenu politique).
   const pmSrc = src('premade.js');
-  check('meme : sources francophones (memesfr, frenchmemes, rance)',
-    pmSrc.includes("const MEME_FR_SOURCES = ['memesfr', 'frenchmemes', 'rance']"));
-  check('meme : filtrage NSFW/spoiler actif',
-    pmSrc.includes('!data.nsfw && !data.spoiler'));
+  check('meme : sources francophones sûres (memesfr, rance)',
+    pmSrc.includes("const MEME_SOURCES = ['memesfr', 'rance']"));
+  check('meme : filtrage NSFW/spoiler/over_18 actif',
+    pmSrc.includes('m.nsfw === true || m.spoiler === true || m.over_18 === true'));
   check('meme : la commande passe par la sélection française',
     pmSrc.includes('const data = await fetchRandomMeme()'));
   const pSrc = src('panels.js');

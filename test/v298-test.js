@@ -73,8 +73,8 @@ const racine = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
   console.log('— 7. Bump v298 —');
   const index = racine('public/index.html');
-  check('index.html : ?v=406g référencé 10 fois', (index.match(/\?v=406g/g) || []).length === 10, String((index.match(/\?v=406g/g) || []).length));
-  check('sw.js : cache « hoxera-v406 »', racine('public/sw.js').includes("const CACHE = 'hoxera-v406g';"));
+  check('index.html : ?v=406h référencé 10 fois', (index.match(/\?v=406h/g) || []).length === 10, String((index.match(/\?v=406h/g) || []).length));
+  check('sw.js : cache « hoxera-v406 »', racine('public/sw.js').includes("const CACHE = 'hoxera-v406h';"));
 
   console.log(`\n🎉 v298 : ${ok} vérifications passées`);
   process.exit(0);

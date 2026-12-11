@@ -1,5 +1,5 @@
 // ============================================================
-// v406g — Diagnostic de sauvegarde, lisible sans connexion.
+// v406h — Diagnostic de sauvegarde, lisible sans connexion.
 //
 // Le 26 novembre, l'utilisateur a cru que toutes les configurations serveur
 // avaient disparu. Elles étaient intactes : c'est la sauvegarde GitHub qui
@@ -15,7 +15,7 @@ const path = require('path');
 const os = require('os');
 
 process.env.NODE_ENV = 'test';
-process.env.BOTDEV_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hoxera-v406g-'));
+process.env.BOTDEV_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hoxera-v406h-'));
 
 let ok = 0;
 const echecs = [];
@@ -49,5 +49,5 @@ check('l’état de restauration est tronqué (pas de pavé)', /\.slice\(0, 120\
 check('un état absent renvoie « inconnue » et non « undefined »', /'inconnue'/.test(bloc) && /'aucun'/.test(bloc));
 
 console.log('');
-if (echecs.length === 0) console.log(`🎉 v406g — ${ok} vérifications OK : on peut dire, en une requête, si les données sont perdues ou seulement plus envoyées.`);
-else { console.log(`❌ v406g — ${echecs.length} échec(s) sur ${ok + echecs.length} : ${echecs.join(', ')}`); process.exitCode = 1; }
+if (echecs.length === 0) console.log(`🎉 v406h — ${ok} vérifications OK : on peut dire, en une requête, si les données sont perdues ou seulement plus envoyées.`);
+else { console.log(`❌ v406h — ${echecs.length} échec(s) sur ${ok + echecs.length} : ${echecs.join(', ')}`); process.exitCode = 1; }

@@ -106,8 +106,8 @@ for (const [nom, attendu] of Object.entries(ICONES)) {
   console.log('\n— 5. Version de cache —');
   const index = lire('public/index.html').toString('utf8');
   const sw = lire('public/sw.js').toString('utf8');
-  check('index.html : ?v=406g dix fois', (index.match(/\?v=406g/g) || []).length === 10);
-  check('sw.js : cache hoxera-v406g', sw.includes("const CACHE = 'hoxera-v406g';"));
+  check('index.html : ?v=406h dix fois', (index.match(/\?v=406h/g) || []).length === 10);
+  check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
 
   console.log('');
   if (ko === 0) console.log(`🎉 v395 — ${ok} vérifications OK : légende rangée, panneau sans préambule.`);

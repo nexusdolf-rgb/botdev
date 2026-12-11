@@ -27,8 +27,8 @@ const routes = racine('server/routes.js');
 const rrSrc = racine('server/discord/reactionroles.js');
 
 console.log('— 1. Pins de version v326 —');
-check('index.html : ?v=406g ×10', (html.match(/\?v=406g/g) || []).length === 10);
-check('sw.js : cache hoxera-v406g', sw.includes("const CACHE = 'hoxera-v406g';"));
+check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
+check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
 check('index.html : plus aucune ?v=325', !html.includes('?v=325'));
 
 console.log('— 2. Sélecteurs : le même menu partout —');

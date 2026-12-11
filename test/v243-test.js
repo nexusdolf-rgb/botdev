@@ -577,10 +577,10 @@ const sig = (texte, opts) => phishing.analyze(texte, opts || {});
   // --------------------------------------------------------------------------
   {
     const html = racine('public/index.html');
-    check('index.html : ?v=406g référencé 10 fois', (html.match(/\?v=406g/g) || []).length === 10,
-      String((html.match(/\?v=406g/g) || []).length));
+    check('index.html : ?v=406h référencé 10 fois', (html.match(/\?v=406h/g) || []).length === 10,
+      String((html.match(/\?v=406h/g) || []).length));
     check('index.html : plus aucun ?v=242', !html.includes('?v=242'));
-    check('sw.js : cache « hoxera-v406 »', racine('public/sw.js').includes("'hoxera-v406g'"));
+    check('sw.js : cache « hoxera-v406 »', racine('public/sw.js').includes("'hoxera-v406h'"));
   }
 
   console.log(`\n${echecs === 0

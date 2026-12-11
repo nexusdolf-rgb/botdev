@@ -21,8 +21,8 @@ const iM = dash.indexOf('Dashboard.renderers.moderation');
 const chunk = dash.slice(iM, dash.indexOf('Dashboard.renderers.antinuke', iM));
 
 console.log('— 1. Pins v348 —');
-check('index.html : ?v=406g ×10', (html.match(/\?v=406g/g) || []).length === 10);
-check('sw.js : cache hoxera-v406g', sw.includes("const CACHE = 'hoxera-v406g';"));
+check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
+check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
 check('index.html : plus aucune ?v=347', !html.includes('?v=347'));
 check('v348 conservée dans le journal des versions récentes', changelog.VERSION >= 348 && changelog.VERSIONS.some((version) => version.v === 348));
 check('journal v348 : au moins 1 nouveauté', Array.isArray(changelog.NOTES.new) && changelog.NOTES.new.length >= 1);

@@ -56,7 +56,7 @@ const CMD_DEFS = {
   botinfo: { label: 'botinfo', desc: 'Informations sur le bot' },
   help: { label: 'help', desc: 'Liste des commandes activées' },
   '8ball': { label: '8ball', desc: 'La boule magique répond à votre question' },
-  meme: { label: 'meme', desc: 'Un meme aléatoire' },
+  meme: { label: 'meme', desc: 'Un mème francophone, filtré et toujours différent' },
   coinflip: { label: 'coinflip', desc: 'Pile ou face' },
   roll: { label: 'roll', desc: 'Lancez un dé' },
   // 🔐 /say fait parler le bot : réservé au propriétaire / administrateurs
@@ -582,47 +582,192 @@ async function handlePremadeSlash(botId, entry, interaction) {
 }
 
 // ============================================================
-// 🎭 Mèmes aléatoires (v221) : sources FRANCOPHONES en priorité.
-// L'API externe (meme-api.com) renvoie les posts d'un sous-reddit : on
-// pioche dans des sous-reddits de mèmes français pour que les titres soient
-// en français. Repli automatique si une source est vide/privée/hors-ligne.
+// 🎭 Mèmes aléatoires (v406h) — moteur réécrit.
+// Problème corrigé : l'ancien code tirait UN post au hasard et, en cas de
+// source vide, retombait sur meme-api.com SANS sous-reddit → posts anglais
+// (titres illisibles) et r/FrenchMemes, très politique. Aucun filtre de
+// contenu, aucun dédoublonnage : le même post revenait en rafale.
+//
+// Nouveau fonctionnement :
+//  · sources FRANCOPHONES uniquement (r/memesfr, r/rance) — jamais d'anglais ;
+//  · une requête ramène 50 posts → vrai brassage ;
+//  · filtre NSFW / spoiler / over_18 ;
+//  · filtre de mots interdits (sexuel, haineux, suicide, violence crue) sur le
+//    titre ET sur le lien du post ;
+//  · filtre politique (noms, institutions, conflits) : un mème qui parle de
+//    politique n'a rien à faire dans un salon public ;
+//  · filtre d'anglais (petits mots outils) même sur un sous-reddit français ;
+//  · images uniquement (jpg/png/gif/webp) ;
+//  · dédoublonnage : un mème déjà envoyé ne ressort pas (mémoire 300) ;
+//  · jamais deux fois le même mème d'affilée ;
+//  · cache 10 min + cache de secours 24 h si l'API tombe.
 // ============================================================
 const MEME_API = 'https://meme-api.com/gimme';
-const MEME_FR_SOURCES = ['memesfr', 'frenchmemes', 'rance'];
+const MEME_SOURCES = ['memesfr', 'rance'];
+const MEME_LIST_SIZE = 50;
+const MEME_CACHE_TTL_MS = 10 * 60 * 1000;
+const MEME_STALE_MAX_MS = 24 * 60 * 60 * 1000;
+const MEME_MEMORY = 300;
 const MEME_FETCH_TIMEOUT_MS = 8000;
-const MEME_PASSES = 3;
 
-async function fetchMemeJson(url) {
-  const result = await fetchJson(url, { redirect: 'error' }, { timeoutMs: MEME_FETCH_TIMEOUT_MS, maxBytes: 512 * 1024 });
-  if (!result.response.ok) throw new Error('HTTP ' + result.response.status);
-  const data = result.json;
-  if (!data || typeof data.title !== 'string' || typeof data.url !== 'string') throw new Error('Réponse invalide');
-  return data;
+// Contenu interdit : sexuel explicite, insultes, haine, suicide, violence crue.
+const MEME_MOTS_INTERDITS = new RegExp(
+  '\\b(?:porn\\w*|porno\\w*|xxx|baise\\w*|baiz\\w*|baisé\\w*|bite|bites|chatte|cul|encul\\w*|'
+  + 'nique\\w*|niquer|fdp|putain|salope\\w*|connard\\w*|connasse\\w*|sexe|sexuel\\w*|'
+  + 'sperme|orgasme\\w*|branl\\w*|zizi|penis|vagin\\w*|pédé\\w*|pede\\w*|tapette\\w*|'
+  + 'nègre\\w*|negre\\w*|negro|youpin\\w*|bicot\\w*|raton\\w*|bridé\\w*|'
+  + 'nazi\\w*|hitler|viol\\w*|pédophil\\w*|pedophil\\w*|suicid\\w*|attardé\\w*|'
+  + 'dégueulasse|pouffiasse|pétasse|tarlouze|gouine|travelo|'
+  + 'massacre|égorge\\w*|égorgé\\w*|décapité\\w*)\\b', 'i');
+
+// Sujets clivants : politique française et internationale, conflits, religions.
+const MEME_MOTS_POLITIQUES = new RegExp(
+  '\\b(?:macron|macronie|le ?pen|lepen|zemmour|m[ée]lenchon|bardella|attal|borne|'
+  + 'hollande|sarkozy|chirac|ministre\\w*|gouvernement|pr[ée]sident\\w*|[ée]lection\\w*|'
+  + 'scrutin|politique|politicien\\w*|lfi|nupes|rn|[ée]lys[ée]e|assembl[ée]e nationale|'
+  + 's[ée]nat|d[ée]put[ée]\\w*|s[ée]nateur\\w*|poutine|putin|ukrain\\w*|zelensky|'
+  + 'guerre|conflit|isra[ëe]l|palestin\\w*|gaza|hamas|immigra\\w*|sans-papiers|'
+  + 'gr[èe]ve|manifestation|budget|imp[ôo]t\\w*|retraite\\w*|r[ée]forme|'
+  + 'religieu\\w*|religion|islam\\w*|musulman\\w*|chr[ée]tien\\w*|juif|juive|'
+  + 'antis[ée]mit\\w*|racis\\w*|x[ée]nophob\\w*|homophob\\w*)\\b', 'i');
+
+// Détecteur d'anglais : même sur un sous-reddit français, un titre anglais
+// arrive parfois. Comparaison de petits mots outils (pas de dépendance ajoutée).
+const MEME_MOTS_ANGLAIS = /\b(?:the|this|that|these|those|with|what|when|where|why|how|you|your|my|his|her|their|our|is|are|was|were|been|have|has|had|just|like|don'?t|can'?t|won'?t|it'?s|i'?m|and|but|not|from|of|he|she|they|we)\b/gi;
+const MEME_MOTS_FRANCAIS = /\b(?:le|la|les|un|une|des|du|de|et|est|que|qui|pour|dans|avec|sur|pas|plus|mais|quand|comme|il|elle|on|nous|vous|ils|elles|mon|ma|mes|ton|ta|tes|son|sa|ses|ce|cette|au|aux|en|ne|c'est|j'ai)\b/gi;
+
+function memeSembleAnglais(t) {
+  const en = (String(t).match(MEME_MOTS_ANGLAIS) || []).length;
+  if (en < 2) return false;
+  const fr = (String(t).match(MEME_MOTS_FRANCAIS) || []).length;
+  return en > fr;
 }
 
-// Sélectionne un mème SÛR (jamais NSFW/spoiler) : sources françaises d'abord,
-// puis repli général — plusieurs passages pour qu'une panne d'une source ne
-// bloque jamais la commande. Si TOUTES les sources expirent (timeout), l'erreur
-// remonte en AbortError pour afficher le bon message (« ⏱️ » vs « 😢 »).
-async function fetchRandomMeme() {
-  const attempts = [];
-  for (let pass = 0; pass < MEME_PASSES; pass++) {
-    for (const sub of MEME_FR_SOURCES) attempts.push(sub);
-    attempts.push(''); // source générale (dernier recours)
+// Une image seulement : jamais de vidéo, de lien externe ou de page HTML.
+const MEME_IMAGE_OK = /^https?:\/\/[^\s]+\.(?:jpe?g|png|gif|webp)(?:\?[^\s]*)?$/i;
+
+const memeCache = new Map();      // sous-reddit -> { memes, at }
+const memeDejaServis = new Set(); // postLink déjà envoyés
+const memeOrdreServis = [];       // pour élaguer la mémoire
+let memeDernier = null;           // jamais deux fois le même mème d'affilée
+
+function memeOublier(link) {
+  if (memeDejaServis.has(link)) return;
+  memeDejaServis.add(link);
+  memeOrdreServis.push(link);
+  if (memeOrdreServis.length > MEME_MEMORY) memeDejaServis.delete(memeOrdreServis.shift());
+}
+
+function memeTitrePropre(t) {
+  const s = String(t || '').replace(/\s+/g, ' ').trim();
+  if (s.length < 3 || s.length > 252) return null;
+  if (MEME_MOTS_INTERDITS.test(s) || MEME_MOTS_POLITIQUES.test(s)) return null;
+  if (memeSembleAnglais(s)) return null;
+  return s;
+}
+
+function memeLienPropre(url) {
+  const s = String(url || '');
+  if (MEME_MOTS_INTERDITS.test(s) || MEME_MOTS_POLITIQUES.test(s)) return null;
+  return s;
+}
+
+// Un post est retenu seulement s'il est sûr ET affichable.
+function memeAcceptable(m) {
+  if (!m || typeof m !== 'object') return false;
+  if (m.nsfw === true || m.spoiler === true || m.over_18 === true) return false;
+  if (!MEME_IMAGE_OK.test(String(m.url || ''))) return false;
+  return memeTitrePropre(m.title) !== null && memeLienPropre(m.url) !== null;
+}
+
+function memeNormalise(m) {
+  return {
+    title: memeTitrePropre(m.title),
+    url: String(m.url),
+    postLink: String(m.postLink || m.url),
+    subreddit: String(m.subreddit || ''),
+  };
+}
+
+async function memeTelecharger(sub) {
+  const result = await fetchJson(`${MEME_API}/${sub}/${MEME_LIST_SIZE}`, { redirect: 'error', headers: { 'User-Agent': 'Hoxera/1.0 (bot Discord)' } }, { timeoutMs: MEME_FETCH_TIMEOUT_MS, maxBytes: 512 * 1024 });
+  if (!result.response.ok) throw new Error('HTTP ' + result.response.status);
+  const data = result.json;
+  const liste = Array.isArray(data && data.memes) ? data.memes : [];
+  const vus = new Set();
+  const propres = [];
+  for (const m of liste) {
+    if (!memeAcceptable(m)) continue;
+    const n = memeNormalise(m);
+    if (vus.has(n.postLink)) continue; // doublons internes à la liste
+    vus.add(n.postLink);
+    propres.push(n);
   }
-  let sawAbort = false;
-  for (const sub of attempts) {
-    const url = sub ? `${MEME_API}/${sub}` : MEME_API;
-    try {
-      const data = await fetchMemeJson(url);
-      if (data && data.url && !data.nsfw && !data.spoiler) return data;
-    } catch (e) {
-      if (e && e.name === 'AbortError') sawAbort = true;
+  if (!propres.length) throw new Error('aucun mème sûr dans r/' + sub);
+  memeCache.set(sub, { memes: propres, at: Date.now() });
+  return propres;
+}
+
+function memeDepuisCache(sub, perimeOk) {
+  const c = memeCache.get(sub);
+  if (!c) return null;
+  const age = Date.now() - c.at;
+  if (age <= MEME_CACHE_TTL_MS) return c.memes;
+  if (perimeOk && age <= MEME_STALE_MAX_MS) return c.memes;
+  return null;
+}
+
+// Pioche un mème jamais envoyé récemment. Renvoie null si aucune source ne
+// répond (l'appelant affiche alors un message poli). Si TOUTES les sources
+// expirent, l'erreur remonte en TimeoutError pour afficher « ⏱️ ».
+async function fetchRandomMeme() {
+  const listes = [];
+  const aRafraichir = MEME_SOURCES.filter((s) => !memeDepuisCache(s, false));
+  const resultats = await Promise.allSettled(aRafraichir.map((s) => memeTelecharger(s)));
+  for (const r of resultats) {
+    if (r.status === 'fulfilled') listes.push(r.value);
+  }
+  for (const s of MEME_SOURCES) {
+    if (aRafraichir.includes(s)) continue;
+    const c = memeDepuisCache(s, false);
+    if (c) listes.push(c);
+  }
+  // Toutes les sources ont expiré (et rien en cache) : on le dit clairement.
+  const echecs = resultats.filter((r) => r.status === 'rejected').map((r) => r.reason);
+  const tousDesDelais = echecs.length > 0 && echecs.every((e) => e && (e.name === 'AbortError' || e.name === 'TimeoutError'));
+  // Secours : cache périmé quand l'API est momentanément en panne.
+  if (!listes.length) {
+    for (const s of MEME_SOURCES) {
+      const c = memeDepuisCache(s, true);
+      if (c) listes.push(c);
     }
   }
-  const err = new Error(sawAbort ? 'L\'API de mèmes est injoignable (timeout)' : 'Aucune source de mème disponible');
-  if (sawAbort) err.name = 'AbortError';
-  throw err;
+  if (!listes.length) {
+    if (tousDesDelais) {
+      const err = new Error('Les sources de mèmes ne répondent pas (délai dépassé).');
+      err.name = 'TimeoutError';
+      throw err;
+    }
+    return null;
+  }
+
+  const pool = listes.flat();
+  let dispo = pool.filter((m) => !memeDejaServis.has(m.postLink));
+  if (!dispo.length) {
+    // Tout a déjà été servi : on repart du pool complet plutôt que de bloquer.
+    dispo = pool;
+    for (const m of pool) memeOublier(m.postLink);
+  }
+  // Jamais deux fois le même mème d'affilée (le reproche d'origine : le même
+  // post revenait en rafale). On retire le dernier servi s'il reste un choix.
+  if (dispo.length > 1 && memeDernier) {
+    const sansDernier = dispo.filter((m) => m.postLink !== memeDernier);
+    if (sansDernier.length) dispo = sansDernier;
+  }
+  const choix = dispo[Math.floor(Math.random() * dispo.length)];
+  memeOublier(choix.postLink);
+  memeDernier = choix.postLink;
+  return choix;
 }
 
 async function execute(botId, entry, cmd, src) {
@@ -1252,21 +1397,22 @@ async function execute(botId, entry, cmd, src) {
       break;
     }
     case 'meme': {
-      // 🎭 Mèmes aléatoires : sources FRANCOPHONES en priorité (r/MemesFR,
-      // r/FrenchMemes, r/rance) → titres en français ; repli auto sinon.
+      // 🎭 Mèmes francophones, filtrés (v406h) : jamais d'anglais, jamais de
+      // NSFW ni de politique, jamais deux fois le même mème à la suite.
       try {
         const data = await fetchRandomMeme();
-        const title = String(data.title || 'Meme').slice(0, 256);
-        const url = data.url;
-        const sub = data.subreddit ? `r/${String(data.subreddit).slice(0, 100)}` : 'meme-api.com';
+        if (!data) {
+          await reply('😢 Aucun mème disponible pour le moment. Réessayez dans quelques minutes.');
+          break;
+        }
         const embed = new EmbedBuilder()
           .setColor('#e07a5f')
-          .setTitle(title)
-          .setImage(url)
-          .setFooter({ text: `🎭 ${sub}` });
+          .setTitle(String(data.title).slice(0, 256))
+          .setImage(data.url)
+          .setFooter({ text: `🎭 ${data.subreddit ? 'r/' + String(data.subreddit).slice(0, 90) : 'mèmes francophones'}` });
         await replyEmbed(embed);
       } catch (e) {
-        if (e && e.name === 'AbortError') {
+        if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) {
           await reply('⏱️ L\'API de mèmes ne répond pas pour le moment. Réessayez dans quelques instants.');
         } else {
           await reply('😢 Impossible de récupérer un mème pour le moment. Réessayez dans quelques secondes.');
@@ -1788,7 +1934,7 @@ const HELP_DETAILS = {
   warn: ['🛡️ Modération', 'Avertit un membre (les avertissements sont comptés).', '`/warn @membre raison`', '`/warn @membre insultes`'],
   warns: ['🛡️ Modération', 'Liste les avertissements d\'un membre.', '`/warns @membre`'],
   '8ball': ['🎉 Fun', 'Pose une question, la boule magique répond.', '`/8ball question`', '`/8ball BotDev est-il génial ?`'],
-  meme: ['🎉 Fun', 'Envoie un meme aléatoire.', '`/meme`'],
+  meme: ['🎉 Fun', 'Envoie un mème francophone — filtré (ni sexuel, ni politique) et jamais le même deux fois de suite.', '`/meme`'],
   coinflip: ['🎉 Fun', 'Lancez une pièce : pile ou face.', '`/coinflip`', '`/coinflip` → 🪙 Face !'],
   roll: ['🎉 Fun', 'Lancez un dé (jusqu\'à la valeur choisie, défaut 6).', '`/roll max`', '`/roll 100` → 🎲 73'],
   say: ['🎉 Fun', 'Le bot répète votre message. Vous pouvez **choisir le salon**.', '`/say texte salon:#annonces`', '`/say Coucou !`'],
@@ -2072,4 +2218,15 @@ async function handleHelpSelect(botId, entry, i) {
   return true;
 }
 
-module.exports = { MODULES, CMD_DEFS, ADMIN_COMMAND_NAMES, EXTRA_STAFF_NAMES, HELP_BLOCKS, defaultPermissionBitsFor, commandKind, canViewCommandName, enabledModules, enabledCommandNames, buildSlashPayloads, handlePremadePrefix, handlePremadeSlash, buildHelpPanel, handleHelpSelect, HELP_SELECT_ID, HELP_AUTODELETE_MS, helpDeleteRow, fetchRandomMeme, fetchMemeJson, MEME_FR_SOURCES, MEME_API };
+// Remise à zéro de la mémoire de mèmes (tests uniquement).
+function _reinitMeme() {
+  memeCache.clear();
+  memeDejaServis.clear();
+  memeOrdreServis.length = 0;
+  memeDernier = null;
+}
+
+module.exports = { MODULES, CMD_DEFS, ADMIN_COMMAND_NAMES, EXTRA_STAFF_NAMES, HELP_BLOCKS, defaultPermissionBitsFor, commandKind, canViewCommandName, enabledModules, enabledCommandNames, buildSlashPayloads, handlePremadePrefix, handlePremadeSlash, buildHelpPanel, handleHelpSelect, HELP_SELECT_ID, HELP_AUTODELETE_MS, helpDeleteRow, fetchRandomMeme, MEME_SOURCES, MEME_API, MEME_MOTS_INTERDITS, MEME_MOTS_POLITIQUES,
+  // Exposé uniquement pour les tests (v406h) : le moteur de mèmes est vérifié
+  // de bout en bout avec un faux réseau, filtres et dédoublonnage compris.
+  __testMeme: { fetchRandomMeme, _reinitMeme } };
