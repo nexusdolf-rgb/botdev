@@ -3728,6 +3728,19 @@ router.get('/health/backup', (req, res) => {
 // Diagnostic public minimal : aucune erreur interne, nom de compte, détail DB
 // ou état OAuth. Les diagnostics complets sont réservés au fondateur via
 // /admin/system.
+// 🛡️ v406i — résultat de la sonde réseau. La route reste SYNCHRONE : elle
+// renvoie le dernier état connu (rafraîchi en tâche de fond, cache 30 s).
+const netprobe = require('./netprobe');
+let dernierReseau = { at: 0, etat: 'inconnu', cibles: [] };
+function rafraichirReseau() {
+  netprobe.etatReseau().then((etat) => { dernierReseau = etat; }).catch(() => {});
+}
+function etatReseauPublic() {
+  rafraichirReseau();
+  return dernierReseau;
+}
+rafraichirReseau(); // première mesure, dès le chargement des routes
+
 // 🛡️ v406i — Accusés de réception d'urgence et clics lents, chiffrés.
 // Aucune donnée privée : des compteurs et un identifiant de commande public.
 function interactionsSante() {
@@ -3810,6 +3823,10 @@ router.get('/health/bot', (req, res) => {
     // message dans les journaux Render en gardait la trace). Un compteur qui
     // monte = un traitement à optimiser, visible sans accès aux journaux.
     interactions: interactionsSante(),
+    // 🛡️ v406i — « le bot est hors ligne » ne suffit pas à diagnostiquer.
+    // La sonde dit si l'hébergeur arrive à joindre Discord (API + passerelle)
+    // ou si le problème vient du code. Aucune donnée privée, aucun jeton.
+    reseau: etatReseauPublic(),
   });
 });
 

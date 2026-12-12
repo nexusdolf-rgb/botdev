@@ -138,6 +138,45 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
   check('une déconnexion alimente la santé', /recordError\('passerelle-deconnectee'/.test(bm));
   check('une connexion réussie remet le compteur d’échecs à zéro', /client\.on\('clientReady'[\s\S]{0,240}GW_KEY, '\{\}'/.test(bm));
 
+  console.log('\n— 10. Une panne réseau Discord devient identifiable en une requête —');
+  const netprobe = require('../server/netprobe');
+  check('server/netprobe.js existe', fs.existsSync(path.join(__dirname, '../server/netprobe.js')));
+  const repond = (statut) => async () => ({ status: statut });
+  const muet = async () => { throw new Error('getaddrinfo ENOTFOUND gateway.discord.gg'); };
+
+  let r = await netprobe.mesurer({ fetch: repond(200) });
+  check('tout joignable → état « ok »', r.etat === 'ok', r.etat);
+  r = await netprobe.mesurer({ fetch: muet });
+  check('Discord totalement injoignable → « discord-injoignable »', r.etat === 'discord-injoignable', r.etat);
+  r = await netprobe.mesurer({
+    fetch: async (url) => {
+      if (String(url).includes('gateway.discord.gg')) throw new Error('ECONNRESET');
+      return { status: 200 };
+    },
+  });
+  check('seule la passerelle tombe → « passerelle-injoignable »', r.etat === 'passerelle-injoignable', r.etat);
+  check('un 400/426 de la passerelle compte comme JOIGNABLE (réponse normale)',
+    (await netprobe.mesurer({ fetch: repond(426) })).etat === 'ok');
+  check('une erreur 5xx côté API est signalée', (await netprobe.mesurer({
+    fetch: async (url) => ({ status: String(url).includes('gateway.discord.gg') ? 200 : 503 }),
+  })).etat === 'api-injoignable');
+  check('chaque cible donne une latence', r.cibles.every((c) => typeof c.ms === 'number'));
+
+  netprobe.reinitialiser();
+  let appels = 0;
+  const compte = async () => { appels += 1; return { status: 200 }; };
+  await netprobe.etatReseau({ fetch: compte, maintenant: 1000 });
+  await netprobe.etatReseau({ fetch: compte, maintenant: 2000 });
+  check('le résultat est mis en cache (pas de sonde à chaque requête)', appels === 2, appels + ' appels réseau');
+  await netprobe.etatReseau({ fetch: compte, maintenant: 1000 + netprobe.CACHE_MS + 1 });
+  check('le cache expire au bout de 30 s', appels === 4, appels + ' appels réseau');
+
+  const routes2 = racine('server/routes.js');
+  check('/health/bot publie l’état du réseau', /reseau: etatReseauPublic\(\)/.test(routes2));
+  check('la santé n’expose aucun jeton dans le diagnostic réseau',
+    !/TOKEN|token/.test(routes2.slice(routes2.indexOf('function etatReseauPublic'), routes2.indexOf('function interactionsSante'))));
+  check('un échec de connexion déclenche la sonde dans les journaux', /netprobe'\).mesurer\(\{ force: true \}\)/.test(bm));
+
   console.log(`\n${ok} vérifications réussies, ${echecs.length} échec(s)`);
   if (echecs.length) { console.log('Échecs : ' + echecs.join(' | ')); process.exit(1); }
 })();

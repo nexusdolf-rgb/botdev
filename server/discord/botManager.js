@@ -162,6 +162,20 @@ async function connect(botId, record, intents, degradedHint) {
     return { already: false, degraded: !!degradedHint };
   } catch (err) {
     console.log(`[BotDev] 🔌 bot ${botId} : échec de connexion — ${String(err.message || err).slice(0, 140)}`);
+    // 🔍 v406i — DIAGNOSTIC RÉSEAU AUTOMATIQUE. Sans lui, un échec de
+    // connexion ne dit pas s'il faut attendre (Discord injoignable) ou
+    // corriger quelque chose (le code). La sonde parle à l'API et à la
+    // passerelle directement ; son résultat part dans les journaux.
+    try {
+      const reseau = await require('../netprobe').mesurer({ force: true });
+      const detail = (reseau.cibles || [])
+        .map((c) => `${c.libelle} ${c.joignable ? 'joignable (' + c.http + ', ' + c.ms + ' ms)' : 'INJOIGNABLE (' + c.erreur + ')'}`)
+        .join(' · ');
+      console.log(`[BotDev] 🔍 réseau : ${reseau.etat} — ${detail}`);
+      try { require('../health').recordError('reseau', `${reseau.etat} : ${detail}`.slice(0, 200)); } catch {}
+    } catch (e) {
+      console.log('[BotDev] 🔍 réseau : sonde indisponible —', (e && e.message) || e);
+    }
     // 🧊 Échec de type « passerelle injoignable » → on compte et on impose
     // une pause croissante pour laisser le refroidissement se lever.
     if (String(err.message || '').includes('trop longue')) {
