@@ -19,8 +19,8 @@ const iT = dash.indexOf('Dashboard.renderers.tickets');
 const chunk = dash.slice(iT, dash.indexOf('Dashboard.renderers.welcome', iT));
 
 console.log('— 1. Pins de version v331 —');
-check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
-check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
+check('index.html : ?v=406i ×10', (html.match(/\?v=406i/g) || []).length === 10);
+check('sw.js : cache hoxera-v406i', sw.includes("const CACHE = 'hoxera-v406i';"));
 check('index.html : plus aucune ?v=330', !html.includes('?v=330'));
 
 console.log('— 2. Tout dans la carte (rien en dessous) —');

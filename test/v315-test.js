@@ -17,8 +17,8 @@ const sw = racine('public/sw.js');
 const pub = racine('public/js/public.js');
 const css = racine('public/css/style.css');
 console.log('— 1. Pins de version v315 —');
-check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
-check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
+check('index.html : ?v=406i ×10', (html.match(/\?v=406i/g) || []).length === 10);
+check('sw.js : cache hoxera-v406i', sw.includes("const CACHE = 'hoxera-v406i';"));
 check('index.html : plus aucune ?v=314', !html.includes('?v=314'));
 
 console.log('— 2. Photo d’Optimus à la place de l’emoji —');

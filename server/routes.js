@@ -3728,6 +3728,25 @@ router.get('/health/backup', (req, res) => {
 // Diagnostic public minimal : aucune erreur interne, nom de compte, détail DB
 // ou état OAuth. Les diagnostics complets sont réservés au fondateur via
 // /admin/system.
+// 🛡️ v406i — Accusés de réception d'urgence et clics lents, chiffrés.
+// Aucune donnée privée : des compteurs et un identifiant de commande public.
+function interactionsSante() {
+  const sortie = { accuseAnticipe: 0, converties: 0, dernierIdentifiant: '', derniereAt: null, clicsLents: 0 };
+  try {
+    const ack = require('./discord/interactionAck').snapshot();
+    sortie.accuseAnticipe = ack.anticipees || 0;
+    sortie.converties = ack.converties || 0;
+    sortie.dernierIdentifiant = ack.dernierIdentifiant || '';
+    sortie.derniereAt = ack.dernierAccuseAt || null;
+  } catch { /* module absent : compteurs à zéro */ }
+  try {
+    const lentes = require('./health').errorsSince(Date.now() - 24 * 3600000)
+      .filter((e) => e.source === 'interaction-lente');
+    sortie.clicsLents = lentes.length;
+  } catch { /* santé indisponible */ }
+  return sortie;
+}
+
 router.get('/health/bot', (req, res) => {
   const botCount = Number(store.db.prepare('SELECT COUNT(*) AS n FROM bots').get().n) || 0;
   let onlineBotCount = 0;
@@ -3787,6 +3806,10 @@ router.get('/health/bot', (req, res) => {
     backupEnabled,
     commands,
     sauvegarde,
+    // 🛡️ v406i — les clics lents sont désormais COMPTÉS (avant, seul un
+    // message dans les journaux Render en gardait la trace). Un compteur qui
+    // monte = un traitement à optimiser, visible sans accès aux journaux.
+    interactions: interactionsSante(),
   });
 });
 

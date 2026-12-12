@@ -341,9 +341,9 @@ async function main() {
     const root = path.join(__dirname, '..');
     const index = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
     const sw = fs.readFileSync(path.join(root, 'public', 'sw.js'), 'utf8');
-    check('index.html : ?v=406h référencé 10 fois', (index.match(/\?v=406h/g) || []).length === 10,
-      `trouvé ${(index.match(/\?v=406h/g) || []).length}`);
-    check("sw.js : cache 'hoxera-v406h'", sw.includes("const CACHE = 'hoxera-v406h';"));
+    check('index.html : ?v=406i référencé 10 fois', (index.match(/\?v=406i/g) || []).length === 10,
+      `trouvé ${(index.match(/\?v=406i/g) || []).length}`);
+    check("sw.js : cache 'hoxera-v406i'", sw.includes("const CACHE = 'hoxera-v406i';"));
     check('index.html : plus aucun ?v=237', !/\?v=237/.test(index));
   }
 }

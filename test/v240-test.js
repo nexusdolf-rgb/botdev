@@ -538,9 +538,9 @@ async function main() {
 
   const index = src('public/index.html');
   const sw = src('public/sw.js');
-  check('index.html : ?v=406h référencé 10 fois', (index.match(/\?v=406h/g) || []).length === 10,
-    `trouvé ${(index.match(/\?v=406h/g) || []).length}`);
-  check("sw.js : cache 'hoxera-v406h'", sw.includes("const CACHE = 'hoxera-v406h';"));
+  check('index.html : ?v=406i référencé 10 fois', (index.match(/\?v=406i/g) || []).length === 10,
+    `trouvé ${(index.match(/\?v=406i/g) || []).length}`);
+  check("sw.js : cache 'hoxera-v406i'", sw.includes("const CACHE = 'hoxera-v406i';"));
   check('index.html : plus aucun ?v=239', !/\?v=239/.test(index));
 }
 

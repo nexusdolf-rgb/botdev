@@ -28,8 +28,8 @@ const guildEvents = require('../server/discord/guildEvents');
 const changelog = require('../server/discord/changelog');
 
 console.log('— 1. Pins v345 —');
-check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
-check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
+check('index.html : ?v=406i ×10', (html.match(/\?v=406i/g) || []).length === 10);
+check('sw.js : cache hoxera-v406i', sw.includes("const CACHE = 'hoxera-v406i';"));
 check('index.html : plus aucune ?v=344', !html.includes('?v=344'));
 check('VERSION ≥ 345', changelog.VERSION >= 345);
 check('journal v345 : au moins 1 nouveauté', Array.isArray(changelog.NOTES.new) && changelog.NOTES.new.length >= 1);

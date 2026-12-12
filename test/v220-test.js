@@ -252,7 +252,7 @@ check('mono-section 4096 max non touchée', ui.embed({ description: 'x'.repeat(4
   const exSrc = src('extra.js');
   check('jeux & demandes courts : sections:false (pas de trait orphelin)',
     (exSrc.match(/sections: false/g) || []).length >= 5);
-  // /meme (v406h) : sources FRANCOPHONES uniquement, filtrées, jamais NSFW et
+  // /meme (v406i) : sources FRANCOPHONES uniquement, filtrées, jamais NSFW et
   // jamais politiques. r/FrenchMemes a été retiré (contenu politique).
   const pmSrc = src('premade.js');
   check('meme : sources francophones sûres (memesfr, rance)',

@@ -201,8 +201,8 @@ function fakeResponse() {
   }
 
   console.log('— Cache frontend —');
-  check('index.html : les 10 ressources pointent vers v350', (indexHtml.match(/\?v=406h/g) || []).length === 10);
-  check('service worker : cache hoxera-v406h', serviceWorker.includes("const CACHE = 'hoxera-v406h';"));
+  check('index.html : les 10 ressources pointent vers v350', (indexHtml.match(/\?v=406i/g) || []).length === 10);
+  check('service worker : cache hoxera-v406i', serviceWorker.includes("const CACHE = 'hoxera-v406i';"));
 
   console.log(`\n✅ v350-test.js : ${n} vérifications OK`);
 })().catch((err) => { console.error(err); process.exit(1); });

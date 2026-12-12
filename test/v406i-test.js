@@ -1,0 +1,135 @@
+// ============================================================
+// v406i — « L'application n'a pas répondu à temps » ne peut plus arriver.
+//
+// Incident du 12 décembre : des membres cliquaient sur un bouton de ticket et
+// voyaient le message d'erreur de DISCORD (affiché quand rien n'arrive en
+// 3 secondes). Journaux Render : « ⏱️ Interaction trop lente
+// (id=hx2-btn:1:1:t1) » à répétition — 7 fois en 24 h sur le même bouton.
+//
+// Correctifs vérifiés ici :
+//   1. server/discord/interactionAck.js — accusé de réception GARANTI sous
+//      1,2 s, et conversion automatique des réponses tardives ;
+//   2. la garde est branchée dans guardInteraction (donc sur TOUTES les
+//      interactions du bot, pas seulement les tickets) ;
+//   3. les clics lents sont COMPTÉS et exposés dans /api/health/bot ;
+//   4. la file d'envoi n'abandonne plus un message au bout de 10 s.
+// ============================================================
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+process.env.BOTDEV_DATA_DIR = process.env.BOTDEV_DATA_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'v406i-'));
+
+let ok = 0;
+const echecs = [];
+const check = (nom, cond, detail) => {
+  if (cond) { ok++; console.log('  ✅ ' + nom); }
+  else { echecs.push(nom); console.log('  ❌ ' + nom + (detail !== undefined ? ' → ' + detail : '')); }
+};
+const racine = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+
+const ack = require('../server/discord/interactionAck');
+
+// Interaction simulée : journalise tout ce qui part vers Discord.
+function mkInteraction({ type = 'bouton' } = {}) {
+  const journal = [];
+  const i = {
+    customId: 'hx2-btn:1:1:t1', commandName: null,
+    replied: false, deferred: false, journal,
+    isButton: () => type === 'bouton',
+    isModalSubmit: () => type === 'modale',
+    isChatInputCommand: () => type === 'commande',
+    isAutocomplete: () => type === 'autocomplete',
+    deferUpdate: async () => { journal.push('deferUpdate'); i.deferred = true; },
+    deferReply: async () => { journal.push('deferReply'); i.deferred = true; },
+    reply: async (p) => { journal.push('reply:' + String((p && p.content) || 'embed')); i.replied = true; },
+    editReply: async (p) => { journal.push('editReply:' + String((p && p.content) || 'embed')); },
+    update: async () => { journal.push('update'); },
+    followUp: async () => { journal.push('followUp'); },
+    showModal: async () => { journal.push('showModal'); },
+  };
+  return i;
+}
+const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  console.log('\n— 1. Le module existe et sa garde est branchée partout —');
+  check('server/discord/interactionAck.js existe', fs.existsSync(path.join(__dirname, '../server/discord/interactionAck.js')));
+  const bm = racine('server/discord/botManager.js');
+  check('guardInteraction arme la garde d’accusé', /require\('\.\/interactionAck'\)\.armer\(i\)/.test(bm));
+  check('la garde est annulée en fin de traitement', /ack\.annuler\(\)/.test(bm));
+  check('guardInteraction est le point de passage UNIQUE des interactions',
+    /client\.on\('interactionCreate', \(i\) => \{\s*guardInteraction\(/.test(bm));
+  check('délai d’accusé sous les 3 s de Discord', ack.ACK_DELAY_MS <= 2000, ack.ACK_DELAY_MS + ' ms');
+
+  console.log('\n— 2. Chemin rapide : la garde ne dit rien —');
+  ack.reinitialiser();
+  let i = mkInteraction();
+  ack.armer(i, { delaiMs: 60 });
+  await attendre(10);
+  await i.reply({ content: 'réponse normale' });
+  await attendre(120);
+  check('un gestionnaire rapide répond normalement', i.journal.includes('reply:réponse normale'));
+  check('aucun accusé d’urgence n’est envoyé', ack.snapshot().anticipees === 0);
+  check('aucune conversion inutile', ack.snapshot().converties === 0);
+
+  console.log('\n— 3. Gestionnaire LENT (le cas du 12 décembre) —');
+  ack.reinitialiser();
+  i = mkInteraction();
+  ack.armer(i, { delaiMs: 60 });
+  await attendre(150); // le gestionnaire bloque (rôles, salon, MP…)
+  check('Discord reçoit un accusé AVANT les 3 s', i.journal[0] === 'deferUpdate', i.journal.join(' + '));
+  await i.reply({ content: 'ticket créé' });
+  check('la réponse tardive devient une modification', i.journal.includes('editReply:ticket créé'), i.journal.join(' + '));
+  check('la garde ne provoque pas « already acknowledged »', ack.snapshot().converties === 1);
+  check('l’incident est compté', ack.snapshot().anticipees === 1);
+
+  console.log('\n— 4. Chaque type d’interaction a le bon accusé —');
+  ack.reinitialiser();
+  i = mkInteraction({ type: 'modale' });
+  ack.armer(i, { delaiMs: 40 }); await attendre(90);
+  check('modale → deferReply (éphémère)', i.journal[0] === 'deferReply');
+  i = mkInteraction({ type: 'commande' });
+  ack.armer(i, { delaiMs: 40 }); await attendre(90);
+  check('commande → deferReply', i.journal[0] === 'deferReply');
+  i = mkInteraction({ type: 'bouton' });
+  ack.armer(i, { delaiMs: 40 }); await attendre(90);
+  check('bouton → deferUpdate', i.journal[0] === 'deferUpdate');
+  i = mkInteraction({ type: 'autocomplete' });
+  ack.armer(i, { delaiMs: 40 }); await attendre(90);
+  check('autocomplete → jamais d’accusé (Discord l’interdit)', i.journal.length === 0, i.journal.join(' + '));
+
+  console.log('\n— 5. Une interaction déjà acquittée n’est jamais ré-accusée —');
+  ack.reinitialiser();
+  i = mkInteraction();
+  i.deferred = true; // un gestionnaire a déjà différé
+  ack.armer(i, { delaiMs: 40 }); await attendre(90);
+  check('aucun double accusé', i.journal.length === 0, i.journal.join(' + '));
+
+  console.log('\n— 6. Un accusé impossible ne casse rien —');
+  ack.reinitialiser();
+  i = mkInteraction();
+  i.deferUpdate = async () => { throw new Error('40060 already acknowledged'); };
+  ack.armer(i, { delaiMs: 40 });
+  let fuite = false;
+  try { await attendre(90); } catch { fuite = true; }
+  check('une erreur Discord pendant l’accusé est absorbée', !fuite);
+
+  console.log('\n— 7. Les clics lents sont mesurables sans les journaux Render —');
+  const routes = racine('server/routes.js');
+  check('/health/bot expose un bloc « interactions »', /interactions: interactionsSante\(\)/.test(routes));
+  check('le bloc donne les accusés anticipés', /accuseAnticipe/.test(routes));
+  check('le bloc donne le nombre de clics lents sur 24 h', /clicsLents/.test(routes) && /interaction-lente/.test(routes));
+  check('la garde de 15 s alimente la santé', /recordError\('interaction-lente'/.test(bm));
+  check('aucune donnée privée dans le bloc santé', !/guild_id|guildId|token|discord_id/i.test(
+    routes.slice(routes.indexOf('function interactionsSante'), routes.indexOf("router.get('/health/bot'"))));
+
+  console.log('\n— 8. La file d’envoi n’abandonne plus un message au bout de 10 s —');
+  const file = racine('server/queue.js');
+  const m = file.match(/TASK_TIMEOUT_MS\s*=\s*(\d+)/);
+  check('délai porté à 30 s ou plus', m && Number(m[1]) >= 30000, m ? m[1] + ' ms' : 'introuvable');
+  check('le commentaire explique l’incident', /limite de débit|débit/.test(file.slice(file.indexOf('TASK_TIMEOUT_MS') - 400, file.indexOf('TASK_TIMEOUT_MS'))));
+
+  console.log(`\n${ok} vérifications réussies, ${echecs.length} échec(s)`);
+  if (echecs.length) { console.log('Échecs : ' + echecs.join(' | ')); process.exit(1); }
+})();

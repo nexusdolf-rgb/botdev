@@ -19,8 +19,8 @@ const sw = racine('public/sw.js');
 const js = racine('public/js/dashboard.js');
 
 console.log('— 1. Pins de version v327 —');
-check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
-check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
+check('index.html : ?v=406i ×10', (html.match(/\?v=406i/g) || []).length === 10);
+check('sw.js : cache hoxera-v406i', sw.includes("const CACHE = 'hoxera-v406i';"));
 check('index.html : plus aucune ?v=326', !html.includes('?v=326'));
 
 console.log('— 2. Le menu utilise la recherche « lettres simples » —');

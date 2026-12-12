@@ -41,9 +41,9 @@ const check = (label, ok) => {
   check('app.js : aide « HOXERA_TOKEN »', read('public/js/app.js').includes('<b>HOXERA_TOKEN</b>'));
   const indexHtml = read('public/index.html');
   const swSource = read('public/sw.js');
-  check('index.html : version v193 référencée 10 fois', (indexHtml.match(/\?v=406h/g) || []).length === 10);
+  check('index.html : version v193 référencée 10 fois', (indexHtml.match(/\?v=406i/g) || []).length === 10);
   check('index.html : plus aucune référence v192', !indexHtml.includes('?v=192'));
-  check('sw.js : cache v193', swSource.includes("const CACHE = 'hoxera-v406h';"));
+  check('sw.js : cache v193', swSource.includes("const CACHE = 'hoxera-v406i';"));
 
   // ================= 2. /say protégé =================
   console.log('\n2️⃣  /say : réservé aux administrateurs');
@@ -87,7 +87,7 @@ const check = (label, ok) => {
   check('/8ball : reste public (aucune permission requise)', !!ballPayload && !ballPayload.default_member_permissions);
 
   // ================= 3. /meme robuste =================
-  // v406h : l'API renvoie désormais une LISTE de posts sûrs (et non un post au
+  // v406i : l'API renvoie désormais une LISTE de posts sûrs (et non un post au
   // hasard) ; les messages d'erreur ont été précisés. L'intention du test ne
   // change pas : aucune panne ne doit casser la commande.
   console.log('\n3️⃣  /meme : API externe gérée proprement');

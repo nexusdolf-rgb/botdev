@@ -24,8 +24,8 @@ const bm = racine('server/discord/botManager.js');
 const cl = racine('server/discord/changelog.js');
 
 console.log('— 1. Pins v336 —');
-check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
-check('sw.js : cache hoxera-v406h', sw.includes("const CACHE = 'hoxera-v406h';"));
+check('index.html : ?v=406i ×10', (html.match(/\?v=406i/g) || []).length === 10);
+check('sw.js : cache hoxera-v406i', sw.includes("const CACHE = 'hoxera-v406i';"));
 check('index.html : plus aucune ?v=335', !html.includes('?v=335'));
 
 console.log('— 2. Enregistrement —');

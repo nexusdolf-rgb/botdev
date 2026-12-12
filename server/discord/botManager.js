@@ -243,6 +243,12 @@ function wrapInteractionAudit(i) {
 
 async function guardInteraction(botId, entry, i, timeoutMs = 15000) {
   wrapInteractionAudit(i);
+  // 🛡️ v406i — ACCUSÉ GARANTI : si aucun gestionnaire n'a répondu dans 1,2 s,
+  // Hoxera accuse réception lui-même. Discord laisse alors 15 minutes, plus 3
+  // secondes, et « L'application n'a pas répondu à temps » ne peut plus
+  // apparaître à cause d'un traitement lent (création de salon, MP, rôles…).
+  let ack = null;
+  try { ack = require('./interactionAck').armer(i); } catch { ack = null; }
   // 🌍 Messages dans la langue du serveur
   const lang = (() => {
     try {
@@ -361,9 +367,15 @@ async function guardInteraction(botId, entry, i, timeoutMs = 15000) {
 
   const timeout = new Promise((resolve) => setTimeout(() => resolve('TIMEOUT'), timeoutMs));
   const result = await Promise.race([work, timeout]);
+  // La garde d'accusé n'a plus rien à faire : la réponse est partie (ou la
+  // garde de lenteur a déjà parlé).
+  try { if (ack) ack.annuler(); } catch {}
   if (result === 'TIMEOUT') {
     const id = String(i.customId || i.commandName || '?').slice(0, 80);
     console.error(`[BotDev] ⏱️ Interaction trop lente (bot ${botId}, id=${id})`);
+    // 🛡️ v406i — un clic lent devient MESURABLE (avant : uniquement une ligne
+    // dans les journaux Render, invisible pour le dashboard).
+    try { require('../health').recordError('interaction-lente', `${id} > ${Math.round(timeoutMs / 1000)} s`); } catch {}
     try {
       if (typeof i.isRepliable === 'function' && i.isRepliable() && !i.replied && !i.deferred) {
         await i.reply({ content: t('guard_slow'), ephemeral: true }).catch(() => {});

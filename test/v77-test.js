@@ -47,14 +47,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('rafale : 40 traitées dans les stats', queue.statsSnapshot().processed >= 40);
 
   // ---------- 3. Tâche lente : timeout propre, ne bloque pas ----------
+  // v406i : le délai d'abandon est passé de 10 s à 30 s. Un envoi qui touche
+  // une limite de débit Discord était abandonné au bout de 10 s et le message
+  // n'arrivait jamais (incident du 12/12). La tâche de test dure donc plus
+  // longtemps que le nouveau délai, et la vérification porte sur le contrat
+  // réel plutôt que sur une valeur figée.
+  const delai = require('../server/queue').TASK_TIMEOUT_MS;
   const t0 = Date.now();
-  const slow = queue.enqueue(async () => { await sleep(15000); return true; }, 'tache-lente');
+  const slow = queue.enqueue(async () => { await sleep(delai + 5000); return true; }, 'tache-lente');
   const fast = queue.enqueue(async () => { await sleep(5); return true; }, 'tache-rapide');
   const [slowRes, fastRes] = await Promise.all([slow, fast]);
   const elapsed = Date.now() - t0;
-  check('tâche lente : abandonnée proprement (timeout 10 s)', slowRes === false);
+  check('tâche lente : abandonnée proprement (timeout ' + Math.round(delai / 1000) + ' s)', slowRes === false);
   check('tâche rapide : exécutée malgré la lente', fastRes === true);
-  check('tâche lente : timeout ~10 s (pas 15)', elapsed < 14000);
+  check('tâche lente : abandon au délai prévu, pas à la fin de la tâche', elapsed >= delai - 500 && elapsed < delai + 5000, elapsed + ' ms');
 
   // ---------- 4. File pleine : refus propre ----------
   // On attend que la file soit vide, puis on bloque la pompe avec une tâche lente

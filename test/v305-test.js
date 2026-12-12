@@ -117,8 +117,8 @@ const json = (x) => JSON.stringify(x || {});
 (async () => {
   console.log('— 1. Pins de version v305 —');
   const html = racine('public/index.html');
-  check('index.html : ?v=406h ×10', (html.match(/\?v=406h/g) || []).length === 10);
-  check('sw.js : cache hoxera-v406h', racine('public/sw.js').includes("const CACHE = 'hoxera-v406h';"));
+  check('index.html : ?v=406i ×10', (html.match(/\?v=406i/g) || []).length === 10);
+  check('sw.js : cache hoxera-v406i', racine('public/sw.js').includes("const CACHE = 'hoxera-v406i';"));
 
   console.log('— 2. Création : bonne catégorie + liste + propriétaire —');
   await extra.onVoiceState(botId, entry, { channel: null, guild }, { channelId: creator.id, member: membre, guild });

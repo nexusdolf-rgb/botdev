@@ -171,9 +171,9 @@ function mkGuild(G, opts = {}) {
 
   console.log('— 10. Bump v293 —');
   const index = racine('public/index.html');
-  check('index.html : ?v=406h référencé 10 fois', (index.match(/\?v=406h/g) || []).length === 10,
-    String((index.match(/\?v=406h/g) || []).length));
-  check('sw.js : cache « hoxera-v406 »', racine('public/sw.js').includes("const CACHE = 'hoxera-v406h';"));
+  check('index.html : ?v=406i référencé 10 fois', (index.match(/\?v=406i/g) || []).length === 10,
+    String((index.match(/\?v=406i/g) || []).length));
+  check('sw.js : cache « hoxera-v406 »', racine('public/sw.js').includes("const CACHE = 'hoxera-v406i';"));
 
   console.log(`\n🎉 v293 : ${ok} vérifications passées`);
   process.exit(0);

@@ -1,5 +1,5 @@
 // ============================================================
-// v406h — La commande /meme n'envoie plus n'importe quoi.
+// v406i — La commande /meme n'envoie plus n'importe quoi.
 //
 // Constat du 26 novembre : /meme renvoyait des images pornographiques, des
 // « baizer », des mèmes anglais illisibles et du contenu politique. Trois

@@ -74,8 +74,8 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   console.log('— 7. Version —');
   const index = read('public/index.html');
   const sw = read('public/sw.js');
-  check('index.html : ?v=406h référencé 10 fois', (index.match(/\?v=406h/g) || []).length === 10);
-  check('sw.js : cache « hoxera-v406 »', sw.includes("const CACHE = 'hoxera-v406h';"));
+  check('index.html : ?v=406i référencé 10 fois', (index.match(/\?v=406i/g) || []).length === 10);
+  check('sw.js : cache « hoxera-v406 »', sw.includes("const CACHE = 'hoxera-v406i';"));
 
   console.log(`\n🎉 v289 — ${ok} vérifications OK : système IA retiré partout, bot intact.`);
 })().catch((e) => { console.error(e); process.exit(1); });

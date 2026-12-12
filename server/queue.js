@@ -14,7 +14,11 @@
 
 const CONCURRENCY = 3;      // envois simultanés max
 const MIN_INTERVAL_MS = 80; // délai minimum entre deux départs
-const TASK_TIMEOUT_MS = 10000;
+// 🛡️ v406i — 10 s étaient TROP COURT : un envoi qui touche une limite de débit
+// de Discord (les panneaux de tickets en envoient plusieurs d'affilée) était
+// abandonné, et le message n'arrivait JAMAIS. 30 s laisse le temps aux
+// retentatives automatiques (0,8 s puis 1,6 s) et aux fenêtres de débit.
+const TASK_TIMEOUT_MS = 30000;
 let maxQueue = 500;         // file bornée (configurable pour les tests)
 
 let queue = [];             // [{ task, resolve, reject, key, addedAt }]
