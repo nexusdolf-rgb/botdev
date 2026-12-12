@@ -33,14 +33,25 @@ async function sonderCible(cible, fetchImpl) {
     // La passerelle répond 400/426 à une requête HTTP simple : c'est NORMAL
     // et cela prouve qu'elle est joignable. Seule une absence de réponse ou
     // une erreur réseau compte comme panne.
-    const joignable = res.status < 500 || res.status === 429;
+    // 429 = « trop de requêtes » : le réseau fonctionne, mais Discord refuse
+    // de servir CETTE adresse IP (fréquent sur les hébergeurs à IP partagée).
+    // C'est le cas réel constaté le 12 décembre : la connexion du bot
+    // n'aboutissait jamais parce que Discord limitait l'IP de Render.
+    const limiteDebit = res.status === 429;
+    const joignable = (res.status < 500 || res.status === 429) && !limiteDebit;
+    const retryAfter = res.headers && typeof res.headers.get === 'function'
+      ? (res.headers.get('retry-after') || res.headers.get('x-ratelimit-reset-after') || '')
+      : '';
     return {
       cle: cible.cle,
       libelle: cible.libelle,
-      joignable,
+      joignable: joignable || limiteDebit,
+      limiteDebit,
       http: res.status,
+      retryAfter: retryAfter ? String(retryAfter).slice(0, 12) : '',
       ms,
-      erreur: joignable ? '' : `HTTP ${res.status}`,
+      erreur: limiteDebit ? 'HTTP 429 — adresse IP temporairement limitée par Discord'
+        : (joignable ? '' : `HTTP ${res.status}`),
     };
   } catch (e) {
     return {
@@ -65,9 +76,11 @@ async function mesurer(options = {}) {
   const passerelle = resultats.find((r) => r.cle === 'passerelle');
   const api = resultats.find((r) => r.cle === 'api');
   let etat = 'ok';
+  const limite = api.limiteDebit || passerelle.limiteDebit;
   if (!api.joignable && !passerelle.joignable) etat = 'discord-injoignable';
   else if (!passerelle.joignable) etat = 'passerelle-injoignable';
   else if (!api.joignable) etat = 'api-injoignable';
+  else if (limite) etat = 'discord-limite-de-debit';
   return { at: maintenant, etat, cibles: resultats };
 }
 

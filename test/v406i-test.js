@@ -157,6 +157,10 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
   check('seule la passerelle tombe → « passerelle-injoignable »', r.etat === 'passerelle-injoignable', r.etat);
   check('un 400/426 de la passerelle compte comme JOIGNABLE (réponse normale)',
     (await netprobe.mesurer({ fetch: repond(426) })).etat === 'ok');
+  // Cas réel du 12 décembre : Discord répond 429 à l'adresse IP de Render.
+  r = await netprobe.mesurer({ fetch: repond(429) });
+  check('un 429 est signalé comme limite de débit, pas comme panne', r.etat === 'discord-limite-de-debit', r.etat);
+  check('le 429 explique la cause en clair', /429/.test(r.cibles[0].erreur) && /limitée/.test(r.cibles[0].erreur), r.cibles[0].erreur);
   check('une erreur 5xx côté API est signalée', (await netprobe.mesurer({
     fetch: async (url) => ({ status: String(url).includes('gateway.discord.gg') ? 200 : 503 }),
   })).etat === 'api-injoignable');
