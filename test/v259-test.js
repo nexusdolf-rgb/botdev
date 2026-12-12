@@ -155,8 +155,11 @@ console.log('— 3. Voir le profil (interaction simulée) —');
   // noms pendant toute la v14 (WebSocketManager.triggerClientReady), donc basculer
   // est sans risque — et le jour d'une montée en v15, le bot se connecte encore.
   const bmSrc = racine('server/discord/botManager.js');
+  // v406i : un 3e écouteur « clientReady » remet à zéro le compteur d'échecs
+  // passerelle (pause anti-refroidissement). On compte donc AU MOINS les deux
+  // écouteurs historiques, sans figer un nombre qui doit pouvoir grandir.
   check('botManager écoute « clientReady » (watchdog + connexion)',
-    (bmSrc.match(/\.(once|on)\('clientReady'/g) || []).length === 2,
+    (bmSrc.match(/\.(once|on)\('clientReady'/g) || []).length >= 2,
     String((bmSrc.match(/\.(once|on)\('clientReady'/g) || []).length));
   check('plus aucun écouteur sur l’événement déprécié « ready »',
     !/\.(once|on)\('ready'/.test(bmSrc));

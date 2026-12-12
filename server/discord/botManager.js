@@ -722,6 +722,39 @@ function attachListeners(botId, entry) {
     console.error(`[BotDev] client error (bot ${botId}):`, err.message);
     store.bots.update(botId, { last_error: friendlyError(err) });
   });
+
+  // 🛡️ v406i — la passerelle devient OBSERVABLE. Le 12 décembre, le bot est
+  // resté hors ligne 20 minutes sans qu'aucune ligne n'explique pourquoi :
+  // les déconnexions et les tentatives de reconnexion n'étaient pas
+  // journalisées. Désormais chaque coupure dit son code Discord et chaque
+  // reconnexion réussie s'affiche. Rien n'est envoyé à Discord ici, donc une
+  // passerelle morte ne bloque jamais ces lignes.
+  try {
+    client.on('shardDisconnect', (event, shardId) => {
+      const code = event && event.code != null ? event.code : '?';
+      const raison = event && event.reason ? String(event.reason).slice(0, 80) : '';
+      console.warn(`[BotDev] 🔌 bot ${botId} : déconnexion passerelle (shard ${shardId}, code ${code}${raison ? ' — ' + raison : ''})`);
+      try { require('../health').recordError('passerelle-deconnectee', `code ${code}${raison ? ' ' + raison : ''}`); } catch {}
+    });
+    client.on('shardReconnecting', (shardId) => {
+      console.log(`[BotDev] 🔌 bot ${botId} : reconnexion à la passerelle… (shard ${shardId})`);
+    });
+    client.on('shardResume', (shardId, replayed) => {
+      console.log(`[BotDev] 🔌 bot ${botId} : session reprise ✅ (shard ${shardId}, ${replayed} événement(s) rejoué(s))`);
+    });
+    client.on('shardError', (err, shardId) => {
+      console.error(`[BotDev] 🔌 bot ${botId} : erreur passerelle (shard ${shardId}) — ${String((err && err.message) || err).slice(0, 140)}`);
+    });
+    // v259 interdit l'événement déprécié « ready » (renommé clientReady en
+    // v14.27) : on réutilise le nom moderne, comme le reste du fichier.
+    client.on('clientReady', () => {
+      // Une connexion réussie remet le compteur d'échecs passerelle à zéro :
+      // c'est ce qui évite des pauses de 10 min après un simple incident réseau.
+      try { store.settings.set(GW_KEY, '{}'); } catch {}
+    });
+  } catch (e) {
+    console.error('[BotDev] écouteurs passerelle :', e.message);
+  }
 }
 
 function applyPresence(record) {

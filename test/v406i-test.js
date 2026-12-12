@@ -130,6 +130,14 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
   check('délai porté à 30 s ou plus', m && Number(m[1]) >= 30000, m ? m[1] + ' ms' : 'introuvable');
   check('le commentaire explique l’incident', /limite de débit|débit/.test(file.slice(file.indexOf('TASK_TIMEOUT_MS') - 400, file.indexOf('TASK_TIMEOUT_MS'))));
 
+  console.log('\n— 9. Une coupure de passerelle ne peut plus être silencieuse —');
+  check('déconnexion journalisée avec son code Discord', /shardDisconnect/.test(bm) && /code \$\{code\}/.test(bm));
+  check('reconnexion journalisée', /shardReconnecting/.test(bm));
+  check('session reprise journalisée', /shardResume/.test(bm));
+  check('erreur de passerelle journalisée', /shardError/.test(bm));
+  check('une déconnexion alimente la santé', /recordError\('passerelle-deconnectee'/.test(bm));
+  check('une connexion réussie remet le compteur d’échecs à zéro', /client\.on\('clientReady'[\s\S]{0,240}GW_KEY, '\{\}'/.test(bm));
+
   console.log(`\n${ok} vérifications réussies, ${echecs.length} échec(s)`);
   if (echecs.length) { console.log('Échecs : ' + echecs.join(' | ')); process.exit(1); }
 })();
