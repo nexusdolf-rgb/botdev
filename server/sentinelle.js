@@ -27,6 +27,9 @@ const SEUIL_SAUVEGARDE_MIN = 35;      // sauvegarde plus vieille que 35 min
 const SEUIL_MEMOIRE_RATIO = 0.93;     // mémoire proche de la limite
 const ESPACEMENT_ALERTES_MIN = 30;    // deux alertes différentes : 30 min mini
 const PAUSE_SUR_ERREUR_MIN = 15;      // la sentinelle elle-même tombe → pause
+// Adresse publique connue : sans elle, l'incident « service debout, domaine
+// mort » (13/12) resterait invisible. Surchargeable par PUBLIC_URL.
+const DEFAULT_PUBLIC_URL = 'https://hoxera.is-a.dev';
 
 let etat = {
   dernierControleAt: 0,
@@ -82,6 +85,18 @@ async function observer(deps = {}) {
           : 'Aucune sauvegarde n’a encore été confirmée depuis le démarrage.',
       });
     }
+    // v406j — pourquoi le dernier envoi a échoué (lu dans backup.js, qui le
+    // mémorise ; vide quand tout va bien).
+    try {
+      const echec = require('./backup').getLastUploadError();
+      if (echec && echec.at) {
+        resultat.problemes.push({
+          cle: 'sauvegarde-echec-' + (echec.code || 'reseau'),
+          gravite: 'critique',
+          texte: `L’envoi de la sauvegarde échoue : ${causeProbable(echec.message)}.`,
+        });
+      }
+    } catch { /* module absent : pas une panne */ }
     const restore = store.settings.get('boot_restore') || '';
     if (restore && !/^ok/i.test(restore)) {
       resultat.problemes.push({ cle: 'restauration-ratee', gravite: 'critique', texte: 'La restauration au démarrage a échoué : ' + String(restore).slice(0, 140) });
@@ -124,6 +139,25 @@ async function observer(deps = {}) {
       resultat.problemes.push({ cle: 'reseau-' + reseau.etat, gravite: 'critique', texte });
     }
   } catch {}
+
+  // 6. Le domaine public répond-il ? (incident du 13/12 : service debout,
+  //    domaine mort). Facultatif : sans PUBLIC_URL, contrôle ignoré.
+  try {
+    const url = deps.publicUrl || process.env.PUBLIC_URL || process.env.HOXERA_PUBLIC_URL || DEFAULT_PUBLIC_URL;
+    if (url) {
+      const d = await verifierDomaine(deps.fetch || globalThis.fetch, url.replace(/\/$/, '') + '/api/health/bot', 10000);
+      resultat.domaine = { ...d, hote: String(url).replace(/^https?:\/\//, '').replace(/\/.*$/, '') };
+      if (d.etat !== 'ok') {
+        resultat.problemes.push({
+          cle: d.etat,
+          gravite: 'critique',
+          texte: d.etat === 'domaine-en-erreur'
+            ? `Le domaine ${resultat.domaine.hote} répond en erreur (HTTP ${d.code}).`
+            : `Le domaine ${resultat.domaine.hote} ne répond plus du tout.`,
+        });
+      }
+    }
+  } catch { /* le contrôle du domaine ne doit jamais peser sur le reste */ }
 
   resultat.ok = resultat.problemes.length === 0;
   return resultat;
@@ -170,6 +204,12 @@ function construitObservation(observation = {}) {
           : `La dernière sauvegarde réussie date de ${ageMin} minutes.`);
       }
     }
+    // La cause du dernier échec est connue : on la donne au lieu de laisser
+    // chercher (jeton révoqué ? quota ? réseau ?).
+    if (sv.erreurEnvoi) {
+      ajouter('sauvegarde-echec-' + (sv.erreurEnvoi.code || 'reseau'), 'critique',
+        `L’envoi de la sauvegarde échoue : ${causeProbable(sv.erreurEnvoi.message)}.`);
+    }
     if (sv.bootRestore && !/^ok/i.test(String(sv.bootRestore))) {
       ajouter('restauration-ratee', 'critique', 'La restauration au démarrage a échoué : ' + String(sv.bootRestore).slice(0, 140));
     }
@@ -192,6 +232,13 @@ function construitObservation(observation = {}) {
     if (libre < SEUIL_ESPACE_GO) {
       ajouter('disque', 'critique', `Il ne reste que ${libre} Go libres.`);
     }
+  }
+  // Le domaine public répond-il ?
+  if (observation.domaine && observation.domaine.etat && observation.domaine.etat !== 'ok'
+      && observation.domaine.etat !== 'non-configuree') {
+    ajouter(observation.domaine.etat, 'critique', observation.domaine.etat === 'domaine-en-erreur'
+      ? `Le domaine ${observation.domaine.hote || 'public'} répond en erreur (HTTP ${observation.domaine.code}).`
+      : `Le domaine ${observation.domaine.hote || 'public'} ne répond plus du tout.`);
   }
   // Discord joignable ?
   if (observation.reseau && observation.reseau.etat && observation.reseau.etat !== 'ok') {
@@ -305,6 +352,37 @@ function construireMessage(actions, observation) {
   return lignes.join('\n').slice(0, 1900);
 }
 
+// Traduit une erreur technique en cause probable. C'est ce qui manquait le
+// 26/11 : « sauvegarde en échec » ne dit pas à l'utilisateur quoi faire.
+function causeProbable(message) {
+  const m = String(message || '').toLowerCase();
+  if (/bad credentials|401|unauthorized/.test(m)) return 'jeton GitHub refusé ou révoqué';
+  if (/403|forbidden|resource not accessible/.test(m)) return 'droit d’écriture refusé sur le dépôt de données';
+  if (/429|rate limit|abuse/.test(m)) return 'quota GitHub dépassé (trop d’appels)';
+  if (/enotfound|eai_again|getaddrinfo|network|econnreset|timeout|etimedout/.test(m)) return 'réseau injoignable depuis l’hébergeur';
+  if (/404/.test(m)) return 'dépôt de données introuvable (nom ou branche changés ?)';
+  return 'détail : ' + String(message || '').slice(0, 90);
+}
+
+// Le domaine public répond-il ? C'est l'incident du 13/12 : le service tournait,
+// mais le domaine renvoyait une erreur Cloudflare. Depuis un bot, le seul moyen
+// fiable est de tester l'adresse publique depuis l'extérieur du processus.
+async function verifierDomaine(fetchFn, url, timeoutMs) {
+  if (!url) return { etat: 'non-configuree', code: 0 };
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => { try { ctrl.abort(); } catch {} }, timeoutMs || 10000);
+    try {
+      const r = await fetchFn(url, { signal: ctrl.signal, redirect: 'manual' });
+      const code = r && r.status;
+      if (code >= 200 && code < 400) return { etat: 'ok', code };
+      return { etat: 'domaine-en-erreur', code };
+    } finally { clearTimeout(t); }
+  } catch (e) {
+    return { etat: 'domaine-injoignable', code: 0, erreur: String((e && e.message) || e).slice(0, 120) };
+  }
+}
+
 function libelleProbleme(cle) {
   const noms = {
     'bot-hors-ligne': 'Connexion Discord',
@@ -316,6 +394,8 @@ function libelleProbleme(cle) {
     'lecture-sauvegarde': 'Lecture de la sauvegarde',
   };
   if (cle.startsWith('reseau-')) return 'Accès à Discord';
+  if (cle.startsWith('domaine-')) return 'Adresse publique du dashboard';
+  if (cle === 'adresse-sujette-a-changer') return 'Adresse publique fragile';
   return noms[cle] || cle;
 }
 
@@ -413,7 +493,7 @@ function reinitialiser() {
 }
 
 module.exports = {
-  observer, construitObservation, decider, construireMessage, prevenir, cycle, demarrer, snapshot, reinitialiser,
+  observer, construitObservation, causeProbable, verifierDomaine, decider, construireMessage, prevenir, cycle, demarrer, snapshot, reinitialiser,
   libelleProbleme, MODULE_VERSION,
   SEUIL_ESPACE_GO, SEUIL_SAUVEGARDE_MIN, SEUIL_MEMOIRE_RATIO,
 };

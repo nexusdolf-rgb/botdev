@@ -387,6 +387,10 @@ async function downloadLegacy() {
 // Ce que le panneau doit afficher : taille réellement envoyée (compressée),
 // c'est-à-dire ce qui compte pour GitHub — pas la taille du fichier local.
 let lastUploadInfo = null;
+// 🛡️ v406j — POURQUOI le dernier envoi a échoué. Sans cela, la sentinelle ne
+// pouvait dire que « la sauvegarde est vieille » ; avec, elle dit « jeton
+// GitHub révoqué » — c'est exactement ce qui a coûté une soirée le 26/11.
+let lastUploadError = null;
 
 // Taille du dépôt de sauvegarde, sans télécharger les morceaux : le manifeste
 // décrit chaque pièce, et le nombre de morceaux donne la place occupée.
@@ -605,7 +609,9 @@ async function performUpload(db) {
     // d'appels à l'API GitHub, qui est limitée à 5000 par heure).
     await removeStaleParts(parts.length, Math.max(parts.length, previousParts));
   } catch (error) {
-    console.warn(`[Hoxera] sauvegarde compressée impossible (${String(error.message || error).slice(0, 120)})`);
+    const detail = String((error && error.message) || error).slice(0, 160);
+    lastUploadError = { at: new Date().toISOString(), message: detail, code: (error && error.status) || 0 };
+    console.warn(`[Hoxera] sauvegarde compressée impossible (${detail.slice(0, 120)})`);
   }
 
   // ---------- 2. Ancien format, tant qu'il reste possible ----------
@@ -624,10 +630,11 @@ async function performUpload(db) {
     console.log(`[Hoxera] base de ${bufSize} octets : au-delà de la limite d’un fichier, seul le format 2 est écrit.`);
   }
 
-  if (!v2Ok && !legacyOk && bufSize > MAX_BACKUP_BYTES) {
+  if (!v2Ok && !legacyOk) {
     console.error(`[Hoxera] sauvegarde impossible : base ${bufSize} octets, aucun format n’a abouti.`);
     return false;
   }
+  lastUploadError = null;   // un envoi a abouti : l'erreur précédente est levée
   return v2Ok || legacyOk;
 }
 
@@ -696,6 +703,8 @@ module.exports = {
   downloadV2, downloadLegacy, sha256, partName, splitBuffer,
   // v404 — capacité réelle (pour le panneau Santé, qui annonçait 900 Ko).
   CAPACITE, capaciteUtilisee, viderCacheCapacite, getLastUploadInfo: () => lastUploadInfo,
+  // v406j — cause du dernier échec d'envoi (jeton révoqué, quota, réseau…).
+  getLastUploadError: () => lastUploadError,
   getPartBytes: () => PART_BYTES, getMaxParts: () => MAX_PARTS,
   _setLastUploadInfo: (v) => { lastUploadInfo = v; },
 };

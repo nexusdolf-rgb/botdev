@@ -110,6 +110,36 @@ function sain(at = Date.parse('2026-12-13T10:00:00Z')) {
   check('message : pas de clé brute « sauvegarde-perimee »', !texte.includes('sauvegarde-perimee'));
   check('message : en français', /hors ligne|sauvegarde/i.test(texte));
 
+  // 5 bis. La cause de l'échec est traduite : « jeton révoqué » et non « 401 »
+  check('401 → cause « jeton révoqué »', /jeton/i.test(sentinelle.causeProbable('Bad credentials')));
+  check('429 → cause « quota »', /quota/i.test(sentinelle.causeProbable('API rate limit exceeded')));
+  const oEchec = sain(t0);
+  oEchec.sauvegarde.erreurEnvoi = { at: new Date(t0).toISOString(), message: 'Bad credentials', code: 401 };
+  const rEchec = sentinelle.decider(oEchec, null, {});
+  check('échec d’envoi → alerte « sauvegarde-echec-401 »', rEchec.anomalies.has('sauvegarde-echec-401'),
+    [...rEchec.anomalies.keys()].join(','));
+  check('le message dit « jeton »',
+    /jeton/i.test(sentinelle.construireMessage(rEchec.actions, oEchec) || ''));
+
+  // 5 ter. Domaine mort (incident du 13/12) : service debout, adresse en erreur
+  const oDom = sain(t0);
+  oDom.domaine = { etat: 'domaine-en-erreur', code: 403, hote: 'hoxera.is-a.dev' };
+  const rDom = sentinelle.decider(oDom, null, {});
+  check('domaine en erreur → alerte', rDom.anomalies.has('domaine-en-erreur'), [...rDom.anomalies.keys()].join(','));
+  const oDomOk = sain(t0);
+  oDomOk.domaine = { etat: 'ok', code: 200, hote: 'hoxera.is-a.dev' };
+  check('domaine qui répond → silence', sentinelle.decider(oDomOk, null, {}).anomalies.size === 0);
+
+  // 5 quater. verifierDomaine ne lève jamais, même si fetch explose
+  const dOk = await sentinelle.verifierDomaine(async () => ({ status: 200 }), 'https://x/api/health/bot');
+  const dKo = await sentinelle.verifierDomaine(async () => ({ status: 403 }), 'https://x/api/health/bot');
+  const dMort = await sentinelle.verifierDomaine(async () => { throw new Error('getaddrinfo ENOTFOUND'); }, 'https://x/api/health/bot');
+  const dAucun = await sentinelle.verifierDomaine(async () => ({ status: 200 }), '');
+  check('domaine : 200 → ok', dOk.etat === 'ok', JSON.stringify(dOk));
+  check('domaine : 403 → erreur', dKo.etat === 'domaine-en-erreur', JSON.stringify(dKo));
+  check('domaine : injoignable → injoignable', dMort.etat === 'domaine-injoignable', JSON.stringify(dMort));
+  check('domaine : non configuré → ignoré', dAucun.etat === 'non-configuree');
+
   console.log('\n🗄️  v406j — coffre (archives datées)\n');
 
   const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
