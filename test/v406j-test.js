@@ -155,6 +155,17 @@ function sain(at = Date.parse('2026-12-13T10:00:00Z')) {
 
   console.log('\n🗄️  v406j — coffre (archives datées)\n');
 
+  // Premier jour : le dossier archives/ n'existe pas encore. GitHub répond 404,
+  // ce n'est pas une panne — constaté en production le 13/12 (« GitHub : Not
+  // Found » alors que la sauvegarde venait de réussir).
+  check('coffre : 404 « dossier absent » reconnu',
+    coffre.estDossierAbsent({ status: 404 }) === true);
+  check('coffre : « GitHub : Not Found » reconnu',
+    coffre.estDossierAbsent({ message: 'GitHub : Not Found' }) === true);
+  check('coffre : une vraie panne n’est pas masquée',
+    coffre.estDossierAbsent({ status: 401, message: 'Bad credentials' }) === false);
+
+
   const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
   const m1 = Buffer.from('morceau un '.repeat(200));
   const m2 = Buffer.from('morceau deux '.repeat(200));

@@ -31,10 +31,24 @@ function configure() {
   return !!(token() && String(process.env.BOTDEV_DATA_REPO || '').trim());
 }
 
+// Un 404 sur le dossier des archives = « aucune archive encore », pas une panne.
+function estDossierAbsent(e) {
+  const statut = (e && (e.status || (e.cause && e.cause.status))) || 0;
+  return statut === 404 || /not found/i.test(String((e && e.message) || e));
+}
+
 async function defautLister() {
   const backup = require('./backup');
-  const meta = await backup.ghJson(`/repos/${process.env.BOTDEV_DATA_REPO}/contents/${ARCHIVE_PREFIX}`, { token: token() });
-  return Array.isArray(meta) ? meta.map((f) => f.name) : [];
+  try {
+    const meta = await backup.ghJson(`/repos/${process.env.BOTDEV_DATA_REPO}/contents/${ARCHIVE_PREFIX}`, { token: token() });
+    return Array.isArray(meta) ? meta.map((f) => f.name) : [];
+  } catch (e) {
+    // 404 = le dossier n'existe pas encore (première archive). Ce n'est pas une
+    // panne : c'est le cas normal du tout premier jour. Constaté en production
+    // le 13/12 : « GitHub : Not Found » alors que tout était en ordre.
+    if (estDossierAbsent(e)) return [];
+    throw e;
+  }
 }
 
 // Nom d'archive stable et trié : archives/2026-12-13.json
@@ -225,6 +239,6 @@ function etat() { return snapshot(); }
 
 module.exports = {
   archiver, listerArchives, verifierArchive, snapshot, etat,
-  nomArchive, estArchive,
+  nomArchive, estArchive, estDossierAbsent,
   ARCHIVE_PREFIX, ARCHIVE_MAX, ARCHIVE_MIN_INTERVAL_H,
 };
