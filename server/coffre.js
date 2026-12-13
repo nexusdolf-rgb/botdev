@@ -37,6 +37,21 @@ function estDossierAbsent(e) {
   return statut === 404 || /not found/i.test(String((e && e.message) || e));
 }
 
+// Lit un fichier du dépôt de données (l'API GitHub renvoie le contenu en
+// base64). Absent → null.
+async function defautLire(nom) {
+  const backup = require('./backup');
+  try {
+    const meta = await backup.ghJson(`/repos/${process.env.BOTDEV_DATA_REPO}/contents/${nom}`, { token: token() });
+    if (!meta || typeof meta.content !== 'string') return null;
+    const texte = Buffer.from(meta.content, 'base64').toString('utf8');
+    return JSON.parse(texte);
+  } catch (e) {
+    if (estDossierAbsent(e)) return null;
+    throw e;
+  }
+}
+
 async function defautLister() {
   const backup = require('./backup');
   try {
@@ -141,8 +156,15 @@ async function archiver(options = {}) {
     if (options.manifeste) {
       manifeste = options.manifeste;
     } else {
-      const brut = await lire ? await lire(require('./backup').MANIFEST_FILE) : null;
-      if (!brut) return { ok: false, raison: 'aucun manifeste de sauvegarde à archiver' };
+      // En production, `lireFichier` n'est pas injecté : on lit le manifeste
+      // réellement présent dans le dépôt de données. Sans cette branche, le
+      // coffre ne faisait RIEN en production (constaté le 13/12 : sauvegarde
+      // réussie à 01:56, aucune archive créée).
+      const brut = lire ? await lire(require('./backup').MANIFEST_FILE) : await defautLire(require('./backup').MANIFEST_FILE);
+      if (!brut) {
+        dernierEtat = { at: maintenant, derniere: dernierEtat.derniere, archivees: dernierEtat.archivees, erreur: 'aucun manifeste de sauvegarde à archiver' };
+        return { ok: false, raison: 'aucun manifeste de sauvegarde à archiver' };
+      }
       manifeste = brut;
     }
 
@@ -239,6 +261,6 @@ function etat() { return snapshot(); }
 
 module.exports = {
   archiver, listerArchives, verifierArchive, snapshot, etat,
-  nomArchive, estArchive, estDossierAbsent,
+  nomArchive, estArchive, estDossierAbsent, defautLire,
   ARCHIVE_PREFIX, ARCHIVE_MAX, ARCHIVE_MIN_INTERVAL_H,
 };
