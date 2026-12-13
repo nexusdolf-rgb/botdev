@@ -63,6 +63,20 @@ function sain(at = Date.parse('2026-12-13T10:00:00Z')) {
     check(`  → alerte immédiate`, r.actions.length === 1 && r.actions[0].type === 'alerte');
   }
 
+  // 2 bis. Pas de fausse alerte après un redémarrage : la première sauvegarde
+  // n'a pas encore eu lieu (elle part à 10 min). Sans cette marge, chaque
+  // redémarrage enverrait « sauvegarde périmée ».
+  const auBoot = sain();
+  auBoot.sauvegarde.derniereAt = 0;
+  auBoot.sauvegarde.bootRestore = 'ok';
+  auBoot.depuisDemarrageMin = 2;
+  check('2 min après le démarrage → aucune fausse alerte sauvegarde',
+    sentinelle.decider(auBoot, null, {}).anomalies.size === 0,
+    [...sentinelle.decider(auBoot, null, {}).anomalies.keys()].join(','));
+  auBoot.depuisDemarrageMin = 20;
+  check('20 min sans sauvegarde confirmée → alerte',
+    sentinelle.decider(auBoot, null, {}).anomalies.has('sauvegarde-perimee'));
+
   // 3. Anti-spam : une alerte, puis silence, puis retour au calme
   const t0 = Date.parse('2026-12-13T10:00:00Z');
   let obs = sain(t0);

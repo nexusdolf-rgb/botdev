@@ -48,7 +48,7 @@ async function observer(deps = {}) {
   const store = deps.store || require('./db');
   const botManager = deps.botManager || require('./discord/botManager');
   const maintenant = Number.isFinite(deps.maintenant) ? deps.maintenant : Date.now();
-  const resultat = { at: maintenant, problemes: [], ok: true };
+  const resultat = { at: maintenant, problemes: [], ok: true, depuisDemarrageMin: Math.round(process.uptime() / 60) };
 
   // 1. Le bot est-il connecté à Discord ?
   try {
@@ -158,7 +158,13 @@ function construitObservation(observation = {}) {
     } else {
       const t = Number(sv.derniereAt) || 0;
       const ageMin = t ? Math.round((at - t) / 60000) : null;
-      if (!t || ageMin > SEUIL_SAUVEGARDE_MIN) {
+      // ⏳ Délai de grâce : au démarrage, la PREMIÈRE sauvegarde n'a pas encore
+      // eu lieu (elle part au bout de 10 min). Sans cette marge, chaque
+      // redémarrage enverrait une fausse alerte « sauvegarde périmée » —
+      // exactement le genre de bruit qui fait ignorer les vraies alertes.
+      const demarrageRecent = Number.isFinite(observation.depuisDemarrageMin)
+        && observation.depuisDemarrageMin < 15;
+      if ((!t || ageMin > SEUIL_SAUVEGARDE_MIN) && !demarrageRecent) {
         ajouter('sauvegarde-perimee', 'critique', ageMin == null
           ? 'Aucune sauvegarde n’a encore été confirmée depuis le démarrage.'
           : `La dernière sauvegarde réussie date de ${ageMin} minutes.`);
