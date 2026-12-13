@@ -24,6 +24,7 @@ const MODULE_VERSION = 'v406j';
 
 const SEUIL_ESPACE_GO = 0.5;          // moins de 500 Mo libres sur le disque
 const SEUIL_SAUVEGARDE_MIN = 35;      // sauvegarde plus vieille que 35 min
+const SEUIL_GRACE_SAUVEGARDE_MIN = 15; // après un redémarrage : 15 min de marge
 const SEUIL_MEMOIRE_RATIO = 0.93;     // mémoire proche de la limite
 const ESPACEMENT_ALERTES_MIN = 30;    // deux alertes différentes : 30 min mini
 const PAUSE_SUR_ERREUR_MIN = 15;      // la sentinelle elle-même tombe → pause
@@ -76,7 +77,12 @@ async function observer(deps = {}) {
     resultat.derniereSauvegarde = dernier || null;
     const ageMin = t ? Math.round((maintenant - t) / 60000) : Infinity;
     resultat.ageSauvegardeMin = Number.isFinite(ageMin) ? ageMin : null;
-    if (!t || ageMin > SEUIL_SAUVEGARDE_MIN) {
+    // ⏳ Délai de grâce après un redémarrage : la première sauvegarde part au
+    // bout de 10 min, donc `last_backup` peut être vieux (ou absent) sans
+    // qu'il y ait de panne. Sans cette marge, chaque déploiement envoyait une
+    // fausse alerte — constaté le 13/12 à 02:14, à la 3e minute.
+    const margeDemarrage = Math.round(process.uptime() / 60) < SEUIL_GRACE_SAUVEGARDE_MIN;
+    if ((!t || ageMin > SEUIL_SAUVEGARDE_MIN) && !margeDemarrage) {
       resultat.problemes.push({
         cle: 'sauvegarde-perimee',
         gravite: 'critique',

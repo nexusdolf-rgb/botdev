@@ -90,6 +90,24 @@ function sain(at = Date.parse('2026-12-13T10:00:00Z')) {
   check('bot toujours déconnecté 10 min après → alerte',
     sentinelle.decider(auBootBot, null, {}).anomalies.has('bot-hors-ligne'));
 
+  // 2 quater. Le vrai chemin de production : observer() doit appliquer la
+  // même marge. Le 13/12 à 02:14, la normalisation était protégée mais
+  // observer() — le seul chemin utilisé en production — ne l'était pas :
+  // fausse alerte « sauvegarde périmée » à la 3e minute après déploiement.
+  // On appelle observer() avec une base factice et une horloge simulée.
+  const settingsFaux = new Map([['last_backup', new Date(Date.parse('2026-12-13T00:00:00Z')).toISOString()]]);
+  const deps = {
+    maintenant: Date.parse('2026-12-13T00:03:00Z'),
+    store: { db: { prepare: () => ({ all: () => [] }) }, settings: { get: (k) => settingsFaux.get(k) || '' } },
+    botManager: { clients: new Map() },
+    publicUrl: '',
+    fetch: async () => ({ ok: true, status: 200 }),
+  };
+  const obsProd = await sentinelle.observer(deps);
+  check('observer() juste après le démarrage → pas de fausse alerte',
+    !obsProd.problemes.some((p) => p.cle === 'sauvegarde-perimee'),
+    obsProd.problemes.map((p) => p.cle).join(','));
+
   // 3. Anti-spam : une alerte, puis silence, puis retour au calme
   const t0 = Date.parse('2026-12-13T10:00:00Z');
   let obs = sain(t0);
