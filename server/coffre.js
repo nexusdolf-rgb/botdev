@@ -21,7 +21,7 @@ const ARCHIVE_PREFIX = 'archives/';
 const ARCHIVE_MAX = 7;
 const ARCHIVE_MIN_INTERVAL_H = 20;   // une archive par jour, pas plus
 
-let dernierEtat = { at: 0, derniere: null, archivees: 0, erreur: '' };
+let dernierEtat = { at: 0, derniere: null, archivees: 0, erreur: '', deja: false, espacee: false };
 
 function token() {
   return String(process.env.BOTDEV_GH_TOKEN || '').trim();
@@ -134,7 +134,12 @@ async function archiver(options = {}) {
     const nom = nomArchive(maintenant);                    // « archives/2026-12-13.json »
     const nomCourt = require('node:path').basename(nom);   // « 2026-12-13.json »
     if (nomsBruts.includes(nomCourt)) {
-      return { ok: true, deja: true, nom };
+      // Déjà archivé aujourd'hui : ce n'est pas un échec, mais cela doit être
+      // VISIBLE. Avant, la fonction sortait sans rien enregistrer et
+      // /api/health/bot affichait `at: null` — impossible de distinguer
+      // « rien à faire » de « jamais exécuté » (constaté le 13/12 à 02:23).
+      dernierEtat = { at: maintenant, derniere: nom, archivees: nomsBruts.length, erreur: '', deja: true };
+      return { ok: true, deja: true, nom, archivees: nomsBruts.length };
     }
     // Jamais plus d'une archive toutes les 20 h : le dépôt ne doit pas grossir
     // à chaque redémarrage. L'âge est lu dans les métadonnées quand elles sont
@@ -145,6 +150,7 @@ async function archiver(options = {}) {
       if (Number.isFinite(tsNom)) {
         const ageH = (maintenant - tsNom) / 3600000;
         if (ageH >= 0 && ageH < ARCHIVE_MIN_INTERVAL_H) {
+          dernierEtat = { at: maintenant, derniere: nomsBruts[0], archivees: nomsBruts.length, erreur: '', espacee: true };
           return { ok: true, espacee: true, nom, ageH: Math.round(ageH) };
         }
       }
@@ -205,7 +211,7 @@ async function archiver(options = {}) {
       try { await supprimer(ARCHIVE_PREFIX + ancienne); } catch { /* la rotation ne doit jamais bloquer */ }
     }
 
-    dernierEtat = { at: maintenant, derniere: nom, archivees: toutes.length - aSupprimer.length, erreur: '' };
+    dernierEtat = { at: maintenant, derniere: nom, archivees: toutes.length - aSupprimer.length, erreur: '', deja: false, espacee: false };
     console.log(`[Hoxera] 🗄️ archive créée : ${nom} (${toutes.length - aSupprimer.length} archive(s) conservée(s))`);
     return { ok: true, nom, creee: true, conservees: toutes.length - aSupprimer.length, supprimees: aSupprimer.length };
   } catch (e) {
@@ -251,6 +257,9 @@ function snapshot() {
     intervalleHeures: ARCHIVE_MIN_INTERVAL_H,
     dernier: dernierEtat.derniere,
     archivees: dernierEtat.archivees,
+    // `deja` = l'archive du jour existe déjà (rien à faire, ce n'est pas une
+    // panne). `erreur` vide + `at` renseigné = le coffre a bien tourné.
+    deja: dernierEtat.deja === true,
     erreur: dernierEtat.erreur,
     at: dernierEtat.at || null,
   };

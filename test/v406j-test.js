@@ -210,6 +210,9 @@ function sain(at = Date.parse('2026-12-13T10:00:00Z')) {
 
   a = await coffre.archiver({ maintenant: jour + 3600000, lister: async () => ['2026-12-13.json'], lireFichier: lire, ecrire });
   check('même jour → rien de neuf', a.ok === true && a.deja === true, JSON.stringify(a));
+  check('même jour → le coffre se dit passé (at renseigné, pas de silence)',
+    coffre.etat().at === jour + 3600000 && coffre.etat().deja === true,
+    JSON.stringify(coffre.etat()));
 
   const anciennes = Array.from({ length: 8 }, (_, i) => `2026-12-${String(12 - i).padStart(2, '0')}.json`);
   const supprimees = [];
