@@ -77,6 +77,19 @@ function sain(at = Date.parse('2026-12-13T10:00:00Z')) {
   check('20 min sans sauvegarde confirmée → alerte',
     sentinelle.decider(auBoot, null, {}).anomalies.has('sauvegarde-perimee'));
 
+  // 2 ter. Fausse alerte constatée en production le 13/12 à 01:31 : la
+  // sentinelle a signalé « bot hors ligne » 0,1 s après le démarrage, alors que
+  // le bot était connecté (1/1). Au boot, Discord n'a pas encore répondu.
+  const auBootBot = sain();
+  auBootBot.bot.enLigne = 0;
+  auBootBot.depuisDemarrageMin = 0;
+  check('bot pas encore connecté au boot → aucune alerte',
+    sentinelle.decider(auBootBot, null, {}).anomalies.size === 0,
+    [...sentinelle.decider(auBootBot, null, {}).anomalies.keys()].join(','));
+  auBootBot.depuisDemarrageMin = 10;
+  check('bot toujours déconnecté 10 min après → alerte',
+    sentinelle.decider(auBootBot, null, {}).anomalies.has('bot-hors-ligne'));
+
   // 3. Anti-spam : une alerte, puis silence, puis retour au calme
   const t0 = Date.parse('2026-12-13T10:00:00Z');
   let obs = sain(t0);

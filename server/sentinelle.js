@@ -169,6 +169,15 @@ async function observer(deps = {}) {
 // (tests, diagnostics manuels). Une observation déjà mise en forme passe telle
 // quelle. Chaque contrôle est isolé : une donnée absente n'est pas une panne.
 // ------------------------------------------------------------
+// Au démarrage, le bot met quelques secondes à se connecter : ce n'est pas une
+// panne. Sans cette marge, chaque redéploiement produisait une fausse alerte
+// « bot hors ligne » — constaté en production le 13/12 à 01:31.
+const SEUIL_DEMARRAGE_MIN = 3;
+function demarrageRecent(observation) {
+  return Number.isFinite(observation.depuisDemarrageMin)
+    && observation.depuisDemarrageMin < SEUIL_DEMARRAGE_MIN;
+}
+
 function construitObservation(observation = {}) {
   if (Array.isArray(observation.problemes)) return observation;
   const at = Number.isFinite(observation.at) ? observation.at : Date.now();
@@ -180,7 +189,7 @@ function construitObservation(observation = {}) {
     const b = observation.bot;
     if (b.erreurLecture) {
       ajouter('lecture-bots', 'avertissement', 'Impossible de lire l’état des bots : ' + String(b.erreurLecture).slice(0, 120));
-    } else if (Number(b.attendus) > 0 && Number(b.enLigne) === 0) {
+    } else if (Number(b.attendus) > 0 && Number(b.enLigne) === 0 && !demarrageRecent(observation)) {
       ajouter('bot-hors-ligne', 'critique', 'Le bot n’est connecté à aucun de ses serveurs Discord.');
     }
   }
@@ -196,9 +205,9 @@ function construitObservation(observation = {}) {
       // eu lieu (elle part au bout de 10 min). Sans cette marge, chaque
       // redémarrage enverrait une fausse alerte « sauvegarde périmée » —
       // exactement le genre de bruit qui fait ignorer les vraies alertes.
-      const demarrageRecent = Number.isFinite(observation.depuisDemarrageMin)
-        && observation.depuisDemarrageMin < 15;
-      if ((!t || ageMin > SEUIL_SAUVEGARDE_MIN) && !demarrageRecent) {
+      const demarrageToutRecent = demarrageRecent(observation)
+        || (Number.isFinite(observation.depuisDemarrageMin) && observation.depuisDemarrageMin < 15);
+      if ((!t || ageMin > SEUIL_SAUVEGARDE_MIN) && !demarrageToutRecent) {
         ajouter('sauvegarde-perimee', 'critique', ageMin == null
           ? 'Aucune sauvegarde n’a encore été confirmée depuis le démarrage.'
           : `La dernière sauvegarde réussie date de ${ageMin} minutes.`);
@@ -464,7 +473,16 @@ function clientPrincipal(botManager) {
 
 function demarrer(options = {}) {
   const intervalle = (options.intervalleMin || 5) * 60000;
-  cycle(options).catch(() => {});
+  // Premier contrôle différé : au démarrage, la base vient d'être restaurée et
+  // le bot n'est pas encore connecté à Discord. Contrôler tout de suite ne
+  // produit que des fausses alertes.
+  const premierDelai = (options.premierDelaiMin == null ? 2 : options.premierDelaiMin) * 60000;
+  if (premierDelai > 0) {
+    const amorce = setTimeout(() => { cycle().catch(() => {}); }, premierDelai);
+    if (amorce.unref) amorce.unref();
+  } else {
+    cycle(options).catch(() => {});
+  }
   const minuteur = setInterval(() => { cycle().catch(() => {}); }, intervalle);
   if (minuteur.unref) minuteur.unref();
   return minuteur;
@@ -493,7 +511,7 @@ function reinitialiser() {
 }
 
 module.exports = {
-  observer, construitObservation, causeProbable, verifierDomaine, decider, construireMessage, prevenir, cycle, demarrer, snapshot, reinitialiser,
-  libelleProbleme, MODULE_VERSION,
+  observer, construitObservation, demarrageRecent, causeProbable, verifierDomaine, decider, construireMessage, prevenir, cycle, demarrer, snapshot, reinitialiser,
+  libelleProbleme, MODULE_VERSION, SEUIL_DEMARRAGE_MIN,
   SEUIL_ESPACE_GO, SEUIL_SAUVEGARDE_MIN, SEUIL_MEMOIRE_RATIO,
 };
