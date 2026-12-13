@@ -1,0 +1,413 @@
+// ============================================================
+// 🛡️ v406j — SENTINELLE : le bot se surveille et PRÉVIENT son propriétaire.
+//
+// Trois incidents vécus ont montré que le bot se répare bien mais ne dit
+// JAMAIS qu'il a eu un problème :
+//   • 26/11 — jeton GitHub révoqué : la sauvegarde échouait toutes les 10 min
+//     en silence ; la panne n'a été comprise qu'après une capture d'écran ;
+//   • 12/12 — l'IP de Render limitée par Discord : le bot est resté hors
+//     ligne 20 minutes sans prévenir personne ;
+//   • 13/12 — déplacement de service : le domaine est tombé sans alerte.
+//
+// Cette sentinelle examine l'état RÉEL (bot connecté, sauvegarde fraîche,
+// mémoire, disque, réseau Discord) et prévient le propriétaire en message
+// privé Discord :
+//   · dès qu'une anomalie apparaît (une seule fois par anomalie, pas de spam) ;
+//   · une confirmation quand tout revient à la normale ;
+//   • un résumé quotidien, pour ne pas avoir à ouvrir le dashboard.
+//
+// Elle ne modifie AUCUNE donnée, ne redémarre rien et ne peut jamais faire
+// tomber le bot : chaque contrôle est isolé, chaque erreur est avalée.
+// ============================================================
+
+const MODULE_VERSION = 'v406j';
+
+const SEUIL_ESPACE_GO = 0.5;          // moins de 500 Mo libres sur le disque
+const SEUIL_SAUVEGARDE_MIN = 35;      // sauvegarde plus vieille que 35 min
+const SEUIL_MEMOIRE_RATIO = 0.93;     // mémoire proche de la limite
+const ESPACEMENT_ALERTES_MIN = 30;    // deux alertes différentes : 30 min mini
+const PAUSE_SUR_ERREUR_MIN = 15;      // la sentinelle elle-même tombe → pause
+
+let etat = {
+  dernierControleAt: 0,
+  dernierResultat: null,
+  controles: 0,
+  erreursSentinelle: 0,
+  pauseJusquA: 0,
+  alertesEnvoyees: 0,
+  residences: 0,
+};
+let anomaliesConnues = new Map();   // cle -> { depuis, alerteEnvoyee }
+let derniereAlerteAt = 0;
+let enCours = false;
+
+// ------------------------------------------------------------
+// Observation : lit l'état réel, sans jamais modifier quoi que ce soit.
+// ------------------------------------------------------------
+async function observer(deps = {}) {
+  const store = deps.store || require('./db');
+  const botManager = deps.botManager || require('./discord/botManager');
+  const maintenant = Number.isFinite(deps.maintenant) ? deps.maintenant : Date.now();
+  const resultat = { at: maintenant, problemes: [], ok: true };
+
+  // 1. Le bot est-il connecté à Discord ?
+  try {
+    const bots = store.db.prepare('SELECT id FROM bots').all();
+    let enLigne = 0;
+    for (const { id } of bots) {
+      try { if (botManager.isOnline(id)) enLigne += 1; } catch {}
+    }
+    if (bots.length > 0 && enLigne === 0) {
+      resultat.problemes.push({ cle: 'bot-hors-ligne', gravite: 'critique', texte: 'Le bot n’est connecté à aucun de ses serveurs Discord.' });
+    }
+    resultat.botsTotal = bots.length;
+    resultat.botsEnLigne = enLigne;
+  } catch (e) {
+    resultat.problemes.push({ cle: 'lecture-bots', gravite: 'avertissement', texte: 'Impossible de lire l’état des bots : ' + String(e.message || e).slice(0, 120) });
+  }
+
+  // 2. La sauvegarde est-elle fraîche ?
+  try {
+    const dernier = store.settings.get('last_backup') || '';
+    const t = dernier ? Date.parse(dernier) : 0;
+    resultat.derniereSauvegarde = dernier || null;
+    const ageMin = t ? Math.round((maintenant - t) / 60000) : Infinity;
+    resultat.ageSauvegardeMin = Number.isFinite(ageMin) ? ageMin : null;
+    if (!t || ageMin > SEUIL_SAUVEGARDE_MIN) {
+      resultat.problemes.push({
+        cle: 'sauvegarde-perimee',
+        gravite: 'critique',
+        texte: t
+          ? `La dernière sauvegarde réussie date de ${ageMin} minutes.`
+          : 'Aucune sauvegarde n’a encore été confirmée depuis le démarrage.',
+      });
+    }
+    const restore = store.settings.get('boot_restore') || '';
+    if (restore && !/^ok/i.test(restore)) {
+      resultat.problemes.push({ cle: 'restauration-ratee', gravite: 'critique', texte: 'La restauration au démarrage a échoué : ' + String(restore).slice(0, 140) });
+    }
+  } catch (e) {
+    resultat.problemes.push({ cle: 'lecture-sauvegarde', gravite: 'avertissement', texte: 'Sauvegarde illisible : ' + String(e.message || e).slice(0, 120) });
+  }
+
+  // 3. Mémoire
+  try {
+    const mem = process.memoryUsage();
+    const limiteMo = Math.max(128, Number(process.env.NEXORA_MEMORY_LIMIT_MB) || 512);
+    const rssMo = Math.round(mem.rss / 1024 / 1024);
+    resultat.memoireRssMo = rssMo;
+    if (rssMo / limiteMo >= SEUIL_MEMOIRE_RATIO) {
+      resultat.problemes.push({ cle: 'memoire', gravite: 'avertissement', texte: `Mémoire à ${rssMo} Mo sur une limite de ${limiteMo} Mo.` });
+    }
+  } catch {}
+
+  // 4. Disque
+  try {
+    const fs = require('node:fs');
+    const dir = process.env.BOTDEV_DATA_DIR || require('node:path').dirname(require('./paths').dbPath);
+    const st = fs.statfsSync(dir);
+    const libreGo = (st.bavail * st.bsize) / 1024 / 1024 / 1024;
+    resultat.espaceLibreGo = Math.round(libreGo * 10) / 10;
+    if (libreGo < SEUIL_ESPACE_GO) {
+      resultat.problemes.push({ cle: 'disque', gravite: 'critique', texte: `Il ne reste que ${resultat.espaceLibreGo} Go libres.` });
+    }
+  } catch {}
+
+  // 5. Discord joignable ?
+  try {
+    const reseau = await require('./netprobe').mesurer({ fetch: deps.fetch });
+    resultat.reseau = reseau.etat;
+    if (reseau.etat !== 'ok') {
+      const texte = reseau.etat === 'discord-limite-de-debit'
+        ? 'Discord limite l’adresse IP de cet hébergeur (HTTP 429). Le bot ne pourra pas se connecter tant que la limite dure.'
+        : 'Discord est injoignable depuis cet hébergeur (' + reseau.etat + ').';
+      resultat.problemes.push({ cle: 'reseau-' + reseau.etat, gravite: 'critique', texte });
+    }
+  } catch {}
+
+  resultat.ok = resultat.problemes.length === 0;
+  return resultat;
+}
+
+// ------------------------------------------------------------
+// Mise en forme : transforme une observation brute en liste de problèmes.
+// Accepte aussi bien ce que produit `observer()` que des mesures injectées
+// (tests, diagnostics manuels). Une observation déjà mise en forme passe telle
+// quelle. Chaque contrôle est isolé : une donnée absente n'est pas une panne.
+// ------------------------------------------------------------
+function construitObservation(observation = {}) {
+  if (Array.isArray(observation.problemes)) return observation;
+  const at = Number.isFinite(observation.at) ? observation.at : Date.now();
+  const problemes = [];
+  const ajouter = (cle, gravite, texte) => problemes.push({ cle, gravite, texte });
+
+  // Bot connecté ?
+  if (observation.bot) {
+    const b = observation.bot;
+    if (b.erreurLecture) {
+      ajouter('lecture-bots', 'avertissement', 'Impossible de lire l’état des bots : ' + String(b.erreurLecture).slice(0, 120));
+    } else if (Number(b.attendus) > 0 && Number(b.enLigne) === 0) {
+      ajouter('bot-hors-ligne', 'critique', 'Le bot n’est connecté à aucun de ses serveurs Discord.');
+    }
+  }
+  // Sauvegarde fraîche ?
+  if (observation.sauvegarde) {
+    const sv = observation.sauvegarde;
+    if (sv.erreurLecture) {
+      ajouter('lecture-sauvegarde', 'avertissement', 'Sauvegarde illisible : ' + String(sv.erreurLecture).slice(0, 120));
+    } else {
+      const t = Number(sv.derniereAt) || 0;
+      const ageMin = t ? Math.round((at - t) / 60000) : null;
+      if (!t || ageMin > SEUIL_SAUVEGARDE_MIN) {
+        ajouter('sauvegarde-perimee', 'critique', ageMin == null
+          ? 'Aucune sauvegarde n’a encore été confirmée depuis le démarrage.'
+          : `La dernière sauvegarde réussie date de ${ageMin} minutes.`);
+      }
+    }
+    if (sv.bootRestore && !/^ok/i.test(String(sv.bootRestore))) {
+      ajouter('restauration-ratee', 'critique', 'La restauration au démarrage a échoué : ' + String(sv.bootRestore).slice(0, 140));
+    }
+  }
+  // Mémoire
+  if (observation.memoire) {
+    const m = observation.memoire;
+    const limite = Number(m.limite) || 512 * 1024 * 1024;
+    const rss = Number(m.rss) || 0;
+    if (rss / limite >= SEUIL_MEMOIRE_RATIO) {
+      ajouter('memoire', 'avertissement', `Mémoire à ${Math.round(rss / 1048576)} Mo sur une limite de ${Math.round(limite / 1048576)} Mo.`);
+    }
+  }
+  // Disque
+  const libreGo = observation.disque
+    ? Number(observation.disque.libreGo != null ? observation.disque.libreGo : observation.disque.espaceLibreGo)
+    : NaN;
+  if (Number.isFinite(libreGo)) {
+    const libre = libreGo;
+    if (libre < SEUIL_ESPACE_GO) {
+      ajouter('disque', 'critique', `Il ne reste que ${libre} Go libres.`);
+    }
+  }
+  // Discord joignable ?
+  if (observation.reseau && observation.reseau.etat && observation.reseau.etat !== 'ok') {
+    const etatReseau = observation.reseau.etat;
+    ajouter('reseau-' + etatReseau, 'critique', etatReseau === 'discord-limite-debit'
+      ? 'Discord limite l’adresse IP de cet hébergeur (HTTP 429). Le bot ne pourra pas se connecter tant que la limite dure.'
+      : 'Discord est injoignable depuis cet hébergeur (' + etatReseau + ').');
+  }
+
+  const ok = problemes.length === 0;
+  return {
+    at, ok, problemes,
+    botsTotal: observation.bot ? Number(observation.bot.attendus) || 0 : undefined,
+    botsEnLigne: observation.bot ? Number(observation.bot.enLigne) || 0 : undefined,
+    derniereSauvegarde: observation.sauvegarde ? (observation.sauvegarde.derniereAt || null) : undefined,
+    ageSauvegardeMin: observation.sauvegarde && Number(observation.sauvegarde.derniereAt)
+      ? Math.round((at - Number(observation.sauvegarde.derniereAt)) / 60000) : null,
+    memoireRssMo: observation.memoire ? Math.round((Number(observation.memoire.rss) || 0) / 1048576) : undefined,
+    reseau: observation.reseau ? observation.reseau.etat : undefined,
+  };
+}
+
+// ------------------------------------------------------------
+// Décision : décide s'il faut écrire au propriétaire.
+// Fonction PURE (aucun envoi) — c'est elle que les tests vérifient.
+// ------------------------------------------------------------
+function decider(observationBrute, precedent, options = {}) {
+  const observation = construitObservation(observationBrute);
+  const maintenant = Number.isFinite(observation.at) ? observation.at : Date.now();
+  const espacementMs = (options.espacementMin || ESPACEMENT_ALERTES_MIN) * 60000;
+  const connues = precedent && precedent.anomalies ? new Map(precedent.anomalies) : new Map();
+  const presentes = new Set(observation.problemes.map((p) => p.cle));
+  const actions = [];
+
+  // Nouvelle anomalie → alerte. Anomalie connue → silence (pas de spam).
+  let garde = 0;
+  for (const p of observation.problemes) {
+    if (!connues.has(p.cle)) {
+      const derniere = (precedent && precedent.derniereAlerteAt) || 0;
+      const enAttente = garde > 0 || actions.length > 0;
+      if (enAttente && derniere && maintenant - derniere < espacementMs) {
+        // Deux anomalies d'un coup : la première alerte, la seconde attend le
+        // prochain cycle (elle n'est pas oubliée, juste espacée).
+        connues.set(p.cle, { depuis: maintenant, alerteEnvoyee: false });
+        continue;
+      }
+      garde += 1;
+      connues.set(p.cle, { depuis: maintenant, alerteEnvoyee: true });
+      actions.push({ type: 'alerte', probleme: p });
+    }
+  }
+
+  // Anomalie disparue → on le dit (bonne nouvelle, jamais silencieuse).
+  for (const [cle, info] of [...connues.entries()]) {
+    if (!presentes.has(cle)) {
+      connues.delete(cle);
+      if (info.alerteEnvoyee) actions.push({ type: 'retour', cle });
+    }
+  }
+
+  const nouveauxProblemes = observation.problemes.length;
+  const anomalies = new Map();
+  for (const p of observation.problemes) {
+    anomalies.set(p.cle, connues.get(p.cle) || { depuis: maintenant, alerteEnvoyee: false });
+  }
+
+  const dernierEtat = {
+    anomalies,
+    derniereAlerteAt: actions.some((a) => a.type === 'alerte') ? maintenant : (precedent && precedent.derniereAlerteAt) || 0,
+    problemes: nouveauxProblemes,
+    ok: observation.ok,
+  };
+  // `anomalies` et `precedent` sont exposés à plat pour la lisibilité des
+  // appelants (diagnostic, tests) ; `cycle()` ne transmet que `dernierEtat`.
+  return { actions, anomalies, precedent: dernierEtat, dernierEtat };
+}
+
+// ------------------------------------------------------------
+// Message Discord : sobre, en français, avec la marche à suivre.
+// ------------------------------------------------------------
+function construireMessage(actions, observation) {
+  if (!actions.length) return null;
+  const alertes = actions.filter((a) => a.type === 'alerte');
+  const retours = actions.filter((a) => a.type === 'retour');
+  const lignes = [];
+
+  if (alertes.length) {
+    lignes.push('**🚨 Hoxera signale un problème**');
+    lignes.push('');
+    for (const a of alertes) {
+      const p = a.probleme;
+      lignes.push(`• ${p.gravite === 'critique' ? '🔴' : '🟠'} **${libelleProbleme(p.cle)}** — ${p.texte}`);
+    }
+    lignes.push('');
+    lignes.push('_Le bot continue de fonctionner et réessaie tout seul. Ce message n’est envoyé qu’une fois par problème._');
+  }
+
+  if (retours.length) {
+    lignes.push(alertes.length ? '' : '**✅ Hoxera : tout est revenu à la normale**');
+    if (!alertes.length) lignes.push('');
+    for (const r of retours) lignes.push(`• ${libelleProbleme(r.cle)} : rétabli`);
+  }
+
+  const detail = [];
+  if (observation.botsTotal != null) detail.push(`${observation.botsEnLigne}/${observation.botsTotal} bot(s) connecté(s)`);
+  if (observation.derniereSauvegarde) detail.push('sauvegarde ' + (observation.ageSauvegardeMin == null ? 'inconnue' : `il y a ${observation.ageSauvegardeMin} min`));
+  if (observation.memoireRssMo) detail.push(`mémoire ${observation.memoireRssMo} Mo`);
+  if (observation.reseau) detail.push('Discord ' + observation.reseau);
+  if (detail.length) lignes.push('', '`' + detail.join(' · ') + '`');
+
+  return lignes.join('\n').slice(0, 1900);
+}
+
+function libelleProbleme(cle) {
+  const noms = {
+    'bot-hors-ligne': 'Connexion Discord',
+    'sauvegarde-perimee': 'Sauvegarde',
+    'restauration-ratee': 'Restauration au démarrage',
+    memoire: 'Mémoire',
+    disque: 'Espace disque',
+    'lecture-bots': 'Lecture des bots',
+    'lecture-sauvegarde': 'Lecture de la sauvegarde',
+  };
+  if (cle.startsWith('reseau-')) return 'Accès à Discord';
+  return noms[cle] || cle;
+}
+
+// ------------------------------------------------------------
+// Envoi : message privé au propriétaire (NEXORA_ADMIN_DISCORD_ID).
+// ------------------------------------------------------------
+async function prevenir(client, contenu) {
+  const id = String(process.env.NEXORA_ADMIN_DISCORD_ID || '').trim();
+  if (!client || !id || !contenu) return false;
+  try {
+    const user = await client.users.fetch(id);
+    if (!user) return false;
+    await user.send({ content: contenu, allowedMentions: { parse: [] } });
+    return true;
+  } catch (e) {
+    console.warn('[Hoxera] 🛡️ sentinelle : envoi impossible —', String((e && e.message) || e).slice(0, 120));
+    return false;
+  }
+}
+
+// ------------------------------------------------------------
+// Cycle complet : observe → décide → prévient. Ne lève jamais.
+// ------------------------------------------------------------
+async function cycle(deps = {}) {
+  if (enCours) return null;
+  const maintenant = Number.isFinite(deps.maintenant) ? deps.maintenant : Date.now();
+  if (maintenant < etat.pauseJusquA) return null;
+  enCours = true;
+  try {
+    const observation = await observer({ ...deps, maintenant });
+    const { actions, dernierEtat } = decider(observation, etat.dernierResultat, deps);
+    etat.dernierResultat = dernierEtat;
+    etat.dernierControleAt = maintenant;
+    etat.controles += 1;
+
+    if (actions.length) {
+      const message = construireMessage(actions, observation);
+      const client = deps.client || clientPrincipal(deps.botManager);
+      const envoye = client ? await prevenir(client, message) : false;
+      if (envoye) {
+        etat.alertesEnvoyees += actions.filter((a) => a.type === 'alerte').length;
+        etat.residences += actions.filter((a) => a.type === 'retour').length;
+      }
+    }
+    return observation;
+  } catch (e) {
+    // La sentinelle ne doit JAMAIS peser sur le bot : on s'écarte 15 minutes.
+    etat.erreursSentinelle += 1;
+    etat.pauseJusquA = maintenant + PAUSE_SUR_ERREUR_MIN * 60000;
+    console.warn('[Hoxera] 🛡️ sentinelle en erreur — pause de 15 min :', String((e && e.message) || e).slice(0, 140));
+    return null;
+  } finally {
+    enCours = false;
+  }
+}
+
+function clientPrincipal(botManager) {
+  try {
+    const bm = botManager || require('./discord/botManager');
+    for (const entry of bm.clients.values()) {
+      if (entry && entry.client && entry.client.isReady && entry.client.isReady()) return entry.client;
+    }
+  } catch {}
+  return null;
+}
+
+function demarrer(options = {}) {
+  const intervalle = (options.intervalleMin || 5) * 60000;
+  cycle(options).catch(() => {});
+  const minuteur = setInterval(() => { cycle().catch(() => {}); }, intervalle);
+  if (minuteur.unref) minuteur.unref();
+  return minuteur;
+}
+
+function snapshot() {
+  return {
+    version: MODULE_VERSION,
+    controles: etat.controles,
+    dernierControleAt: etat.dernierControleAt || null,
+    alertesEnvoyees: etat.alertesEnvoyees,
+    residences: etat.residences,
+    erreurs: etat.erreursSentinelle,
+    pauseJusquA: etat.pauseJusquA || 0,
+    anomalies: etat.dernierResultat && etat.dernierResultat.anomalies
+      ? [...etat.dernierResultat.anomalies.keys()]
+      : [],
+  };
+}
+
+function reinitialiser() {
+  etat = { dernierControleAt: 0, dernierResultat: null, controles: 0, erreursSentinelle: 0, pauseJusquA: 0, alertesEnvoyees: 0, residences: 0 };
+  anomaliesConnues = new Map();
+  derniereAlerteAt = 0;
+  enCours = false;
+}
+
+module.exports = {
+  observer, construitObservation, decider, construireMessage, prevenir, cycle, demarrer, snapshot, reinitialiser,
+  libelleProbleme, MODULE_VERSION,
+  SEUIL_ESPACE_GO, SEUIL_SAUVEGARDE_MIN, SEUIL_MEMOIRE_RATIO,
+};

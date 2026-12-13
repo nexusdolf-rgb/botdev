@@ -385,9 +385,29 @@ async function main() {
       const saved = await backup.upload(store.db);
       if (saved) store.settings.set('last_backup', new Date().toISOString());
       else console.warn('[BotDev] ⚠️ Sauvegarde non effectuée : la dernière sauvegarde valide est conservée.');
+      // 🗄️ v406j — une archive DATÉE par jour (7 conservées, rotation
+      // automatique). Sans elle, la sauvegarde écrase la seule copie existante :
+      // impossible de revenir à l'état d'hier. Un échec ici ne bloque jamais
+      // la sauvegarde principale.
+      if (saved) {
+        require('./coffre').archiver().then((r) => {
+          if (r && r.creee) console.log('[BotDev] 🗄️ archive du jour enregistrée :', r.nom);
+        }).catch(() => {});
+      }
     }
     catch (e) { console.error('[BotDev] Sauvegarde :', e.message); }
   }, 10 * 60000);
+
+  // 🛡️ v406j — SENTINELLE : vérifie l'état réel toutes les 5 minutes et
+  // prévient le propriétaire en message privé Discord (une fois par problème,
+  // puis un message de retour à la normale). Aucun effet si
+  // NEXORA_ADMIN_DISCORD_ID n'est pas défini : la sentinelle observe alors
+  // sans écrire, et ses compteurs restent visibles dans /api/health/bot.
+  try {
+    const sentinelle = require('./sentinelle');
+    sentinelle.demarrer({ intervalleMin: 5 });
+    console.log('[BotDev] 🛡️ sentinelle de sécurité active (contrôle toutes les 5 min)');
+  } catch (e) { console.warn('[BotDev] sentinelle indisponible :', e.message); }
 
   // Chien de garde renforcé : le bot ne reste JAMAIS hors ligne.
   // - toute connexion morte (pas prête depuis 10 min) est détruite

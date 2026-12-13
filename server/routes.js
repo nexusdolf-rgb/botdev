@@ -3811,6 +3811,17 @@ router.get('/health/bot', (req, res) => {
       guildesAvecReglages: Number(store.db.prepare('SELECT COUNT(*) AS n FROM guild_settings').get().n) || 0,
     };
   } catch { /* diagnostic seulement : ne casse jamais la route */ }
+  // 🛡️ v406j — VEILLE : dernier état vu par la sentinelle (aucune donnée
+  // privée). Permet de vérifier depuis un navigateur que la surveillance TOURNE
+  // réellement, au lieu de croire qu'elle est active parce que le fichier
+  // existe. `null` = jamais passée (processus démarré il y a moins de 5 min)
+  // ou module absent.
+  let veille = null;
+  try { veille = require('./sentinelle').snapshot(); } catch { /* module absent : champ null */ }
+  // 🗄️ v406j — COFFRE : archives datées présentes dans le dépôt de données.
+  // Lecture en cache uniquement (aucun appel réseau dans une route publique).
+  let coffre = null;
+  try { coffre = require('./coffre').etat(); } catch { /* module absent */ }
   res.json({
     status: 'ok',
     processUptimeMs: Math.round(process.uptime() * 1000),
@@ -3819,6 +3830,8 @@ router.get('/health/bot', (req, res) => {
     backupEnabled,
     commands,
     sauvegarde,
+    veille,
+    coffre,
     // 🛡️ v406i — les clics lents sont désormais COMPTÉS (avant, seul un
     // message dans les journaux Render en gardait la trace). Un compteur qui
     // monte = un traitement à optimiser, visible sans accès aux journaux.
