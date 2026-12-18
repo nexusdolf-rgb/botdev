@@ -5689,3 +5689,124 @@ html.hx-light body .dashboard-shell-host .dash-side-item.active { color: var(--u
     box-shadow: inset 0 0 0 1px var(--ui-accent);
   }
 }
+
+/* ============================================================
+   Ticket avancé — Aperçu Discord (#adv-preview)
+   Styles en classes (pas de style inline) pour rester intacts après
+   App.assainir(), et compatibles thème sombre + thème clair.
+   ============================================================ */
+.adv-discord-preview .adv-dc-banner {
+  display: block;
+  width: 100%;
+  max-height: 145px;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.adv-discord-preview img.adv-dc-emoji {
+  width: 17px;
+  height: 17px;
+  max-height: 17px !important;
+  margin: 0 4px 0 0 !important;
+  border-radius: 0 !important;
+  display: inline-block;
+  vertical-align: -3px;
+  object-fit: contain;
+}
+.adv-discord-preview .adv-dc-intro {
+  color: #dbdee1;
+  font-size: 13px;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+.adv-discord-preview .adv-dc-sep {
+  height: 1px;
+  background: rgba(255, 255, 255, .12);
+  margin: 10px 0;
+}
+.adv-discord-preview .adv-dc-type-block { display: block; }
+.adv-discord-preview .adv-dc-type-title {
+  color: #f2f3f5;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.adv-discord-preview .adv-dc-type-desc {
+  color: #b5bac1;
+  font-size: 12.5px;
+  margin: 3px 0 8px;
+  line-height: 1.4;
+}
+.adv-discord-preview .adv-dc-type-desc.is-menu { margin-bottom: 0; }
+.adv-discord-preview .adv-dc-qhint,
+html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-qhint { color: #949ba4; }
+.adv-discord-preview .adv-dc-btn,
+html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: 4px;
+  line-height: 1.25;
+  max-width: 100%;
+  word-break: break-word;
+}
+.adv-discord-preview .adv-dc-btn-1 { background: #5865f2; }
+.adv-discord-preview .adv-dc-btn-2 { background: #4e5058; }
+.adv-discord-preview .adv-dc-btn-3 { background: #248046; }
+.adv-discord-preview .adv-dc-btn-4 { background: #da373c; }
+.adv-discord-preview .adv-dc-select,
+html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-select {
+  margin-top: 11px;
+  background: #1e1f22;
+  border: 1px solid #3f4147;
+  border-radius: 6px;
+  padding: 8px 11px;
+  color: #949ba4;
+  font-size: 12.5px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.adv-discord-preview .adv-dc-select-list {
+  margin-top: 6px;
+  background: #232428;
+  border: 1px solid #3f4147;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.adv-discord-preview .adv-dc-select-opt {
+  padding: 7px 10px;
+  border-top: 1px solid rgba(255, 255, 255, .06);
+}
+.adv-discord-preview .adv-dc-select-opt:first-child { border-top: 0; }
+.adv-discord-preview .adv-dc-select-opt b,
+html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-select-opt b {
+  display: block;
+  color: #f2f3f5;
+  font-size: 12.5px;
+}
+.adv-discord-preview .adv-dc-select-opt small,
+html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-select-opt small {
+  display: block;
+  color: #949ba4;
+  font-size: 11.5px;
+}
+.adv-discord-preview .adv-dc-footer,
+html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-footer {
+  font-size: 11.5px;
+  color: #949ba4;
+}
+.adv-discord-preview .adv-dc-empty,
+html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-empty {
+  color: #949ba4;
+  font-size: 12.5px;
+}
+html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-type-title { color: #f2f3f5; }
+html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-type-desc { color: #b5bac1; }
+html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-intro { color: #dbdee1; }
+

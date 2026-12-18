@@ -3393,47 +3393,57 @@ Dashboard.renderers.tickets = async (content, data) => {
   const updateAdvTypeCount = () => {
     if (advTypeCountEl) advTypeCountEl.textContent = `${advancedData.types.filter((type) => type.label.trim()).length}/25`;
   };
-  const advColorToStyle = { '1': '#5865F2', '2': '#4E5058', '3': '#248046', '4': '#DA373C' };
+  const advEmojiHtml = (raw, fallback = '') => {
+    const val = String(raw || '').trim();
+    const custom = val.match(/^<(a?):[a-zA-Z0-9_]+:(\d{15,22})>$/);
+    if (custom) {
+      const ext = custom[1] ? 'gif' : 'png';
+      return `<img class="adv-dc-emoji" src="https://cdn.discordapp.com/emojis/${custom[2]}.${ext}?size=48" alt="" />`;
+    }
+    const text = val || fallback;
+    return text ? `${App.escapeHtml(text)} ` : '';
+  };
   const advRenderPreview = () => {
     const mode = c3.querySelector('#adv-mode').value;
     const imageUrl = c3.querySelector('#adv-image').value.trim();
     const imageOk = /^https:\/\//i.test(imageUrl) || /^\/icons\/[a-zA-Z0-9._-]+$/i.test(imageUrl);
-    const imagePreview = imageOk ? `<img src="${App.escapeHtml(imageUrl)}" alt="" style="display:block;width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin-bottom:12px" />` : '';
+    const imagePreview = imageOk ? `<img class="adv-dc-banner" src="${App.escapeHtml(imageUrl)}" alt="" />` : '';
     const titleText = c3.querySelector('#adv-name').value.trim() || 'Créer un ticket';
     const rawMsg = c3.querySelector('#adv-message').value.trim() || 'Choisissez le type de ticket qui correspond à votre demande :';
     const msgParts = rawMsg.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    const sepHtml = '<div class="adv-dc-sep"></div>';
     const introHtml = msgParts.map((part, idx) =>
-      `${idx > 0 ? '<div style="height:1px;background:rgba(255,255,255,.1);margin:10px 0"></div>' : ''}<div style="color:#DBDEE1;font-size:13px;white-space:pre-wrap;line-height:1.45">${App.escapeHtml(part)}</div>`
+      `${idx > 0 ? sepHtml : ''}<div class="adv-dc-intro">${App.escapeHtml(part)}</div>`
     ).join('');
     const placeholder = c3.querySelector('#adv-placeholder').value.trim() || '🗂️ Choisissez un type de ticket…';
     const footerText = c3.querySelector('#adv-footer').value.trim();
-    const validTypes = advancedData.types.filter((x) => x.label.trim());
-    const typeDesc = (x) => x.description.trim() || `Ouvrir un ticket « ${x.label.trim()} » en privé.`;
-    const questionHint = (x) => (x.questions && x.questions.length)
-      ? ` <span style="color:#949BA4">· ❓ ${App.pluriel(x.questions.length, 'question', 'questions')}</span>`
-      : '';
-    const sepHtml = '<div style="height:1px;background:rgba(255,255,255,.1);margin:10px 0"></div>';
+    const validTypes = advancedData.types.filter((x) => String(x.label || '').trim());
+    const typeDesc = (x) => String(x.description || '').trim() || `Ouvrir un ticket « ${String(x.label || '').trim()} » en privé.`;
+    const questionHint = (x) => {
+      const n = (x.questions || []).filter((q) => String(typeof q === 'string' ? q : (q && (q.text || q.q)) || '').trim()).length;
+      return n ? ` <span class="adv-dc-qhint">· ❓ ${App.pluriel(n, 'question', 'questions')}</span>` : '';
+    };
 
-    let body = '<span style="color:var(--d-dim)">Ajoutez un type pour voir l’aperçu.</span>';
+    let body = '<div class="adv-dc-empty">Ajoutez un type pour voir l’aperçu.</div>';
     if (validTypes.length) {
       if (mode === 'menu') {
         const blocksHtml = validTypes.map((x, idx) =>
-          `${idx > 0 ? sepHtml : ''}<div><div style="color:#F2F3F5;font-weight:700;font-size:13.5px">${App.escapeHtml(x.emoji || '🎫')} ${App.escapeHtml(x.label)}</div><div style="color:#B5BAC1;font-size:12.5px;margin-top:3px;line-height:1.4">${App.escapeHtml(typeDesc(x))}${questionHint(x)}</div></div>`
+          `${idx > 0 ? sepHtml : ''}<div class="adv-dc-type-block"><div class="adv-dc-type-title">${advEmojiHtml(x.emoji, '🎫')}${App.escapeHtml(x.label)}</div><div class="adv-dc-type-desc is-menu">${App.escapeHtml(typeDesc(x))}${questionHint(x)}</div></div>`
         ).join('');
-        const optsHtml = validTypes.map((x, idx) =>
-          `<div style="padding:7px 10px;${idx > 0 ? 'border-top:1px solid rgba(255,255,255,.06)' : ''}"><b style="display:block;color:#F2F3F5;font-size:12.5px">${App.escapeHtml(x.emoji || '')} ${App.escapeHtml(x.label)}</b><small style="color:#949BA4">${App.escapeHtml(typeDesc(x))}</small></div>`
+        const optsHtml = validTypes.map((x) =>
+          `<div class="adv-dc-select-opt"><b>${advEmojiHtml(x.emoji)}${App.escapeHtml(x.label)}</b><small>${App.escapeHtml(typeDesc(x))}</small></div>`
         ).join('');
-        body = `${blocksHtml}<div style="margin-top:11px;background:#1E1F22;border:1px solid #3F4147;border-radius:6px;padding:8px 11px;color:#949BA4;font-size:12.5px;display:flex;justify-content:space-between;align-items:center"><span>${App.escapeHtml(placeholder)}</span><span>▾</span></div><div style="margin-top:6px;background:#232428;border:1px solid #3F4147;border-radius:6px;overflow:hidden">${optsHtml}</div>`;
+        body = `${blocksHtml}<div class="adv-dc-select"><span>${App.escapeHtml(placeholder)}</span><span>▾</span></div><div class="adv-dc-select-list">${optsHtml}</div>`;
       } else {
         body = validTypes.map((x, idx) => {
-          const btnLabel = x.button_label.trim() || `Envoyer un ticket ${x.label.trim().toLowerCase()}`;
-          const btnBg = advColorToStyle[x.button_style] || '#5865F2';
-          return `${idx > 0 ? sepHtml : ''}<div><div style="color:#F2F3F5;font-weight:700;font-size:14px">${App.escapeHtml(x.emoji || '🎫')} ${App.escapeHtml(x.label)}</div><div style="color:#B5BAC1;font-size:12.5px;margin:3px 0 8px;line-height:1.4">${App.escapeHtml(typeDesc(x))}${questionHint(x)}</div><span style="display:inline-flex;align-items:center;gap:6px;background:${App.texte(btnBg)};color:#fff;font-weight:600;font-size:13px;padding:6px 12px;border-radius:4px">${App.escapeHtml(x.emoji ? `${x.emoji} ` : '')}${App.escapeHtml(btnLabel)}</span></div>`;
+          const btnLabel = String(x.button_label || '').trim() || `Envoyer un ticket ${String(x.label || '').trim().toLowerCase()}`;
+          const styleId = ['1', '2', '3', '4'].includes(String(x.button_style)) ? String(x.button_style) : '1';
+          return `${idx > 0 ? sepHtml : ''}<div class="adv-dc-type-block"><div class="adv-dc-type-title">${advEmojiHtml(x.emoji, '🎫')}${App.escapeHtml(x.label)}</div><div class="adv-dc-type-desc">${App.escapeHtml(typeDesc(x))}${questionHint(x)}</div><span class="adv-dc-btn adv-dc-btn-${styleId}">${advEmojiHtml(x.emoji)}${App.escapeHtml(btnLabel)}</span></div>`;
         }).join('');
       }
     }
     const footerHtml = footerText
-      ? `${sepHtml}<div style="font-size:11.5px;color:#949BA4">${App.escapeHtml(footerText)}</div>`
+      ? `${sepHtml}<div class="adv-dc-footer">${App.escapeHtml(footerText)}</div>`
       : '';
     c3.querySelector('#adv-preview').innerHTML = App.assainir(`<div class="adv-preview-title">👀 Aperçu Discord <span>Mis à jour en direct</span></div><div class="adv-discord-preview">${imagePreview}<div class="adv-discord-title">${App.escapeHtml(titleText)}</div>${introHtml}${sepHtml}${body}${footerHtml}</div>`);
   };
@@ -3508,7 +3518,10 @@ Dashboard.renderers.tickets = async (content, data) => {
               <input class="dash-input" data-qmax type="number" min="1" max="4000" value="${qq.max}" title="Caractères max de la réponse" style="width:92px" />
               <button class="dash-btn dash-btn-danger dash-btn-sm">Supprimer</button>
             </div>`);
-          const syncQ = () => { type.questions[questionIndex] = { text: questionRow.querySelector('[data-qtext]').value, max: parseInt(questionRow.querySelector('[data-qmax]').value, 10) || 500 }; };
+          const syncQ = () => {
+            type.questions[questionIndex] = { text: questionRow.querySelector('[data-qtext]').value, max: parseInt(questionRow.querySelector('[data-qmax]').value, 10) || 500 };
+            advRenderPreview();
+          };
           questionRow.querySelector('[data-qtext]').addEventListener('input', syncQ);
           questionRow.querySelector('[data-qmax]').addEventListener('input', syncQ);
           questionRow.querySelector('button').onclick = () => {
@@ -3549,7 +3562,7 @@ Dashboard.renderers.tickets = async (content, data) => {
   c3.querySelector('#adv-mode').onchange = advRenderPreview;
   c3.querySelector('#adv-add-type').onclick = () => {
     if (advancedData.types.length >= 25) return App.toast('Discord limite ce panneau à 25 types.', 'error');
-    advancedData.types.push({ id: `t${Date.now()}`, label: '', emoji: '🎫', description: '', category: '', questions: [], color: '#5865F2', button_style: '1', staff_roles: [] });
+    advancedData.types.push({ id: `t${Date.now()}`, label: '', emoji: '🎫', button_label: '', description: '', category: '', questions: [], color: '#5865F2', button_style: '1', staff_roles: [] });
     advRenderTypes(); advRenderPreview();
   };
   c3.querySelector('#adv-save').onclick = async (e) => {

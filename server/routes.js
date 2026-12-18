@@ -3056,7 +3056,12 @@ router.put('/bots/:id/guilds/:guildId/advanced-tickets', requireAuth, async (req
     channel: body.channel !== undefined ? String(body.channel).trim().slice(0, 100) : (current.channel || ''),
     message: body.message !== undefined ? String(body.message).slice(0, 1900) : (current.message || ''),
     image_url: body.image_url !== undefined
-      ? (/^https:\/\//i.test(String(body.image_url).trim()) ? String(body.image_url).trim().slice(0, 500) : '')
+      ? (() => {
+          const img = String(body.image_url || '').trim().slice(0, 500);
+          if (/^https:\/\//i.test(img)) return img;
+          if (/^\/icons\/[a-zA-Z0-9._-]+$/i.test(img)) return `https://hoxera.is-a.dev${img}`;
+          return '';
+        })()
       : (current.image_url || ''),
     require_reason: body.require_reason !== undefined
       ? ((body.require_reason === 0 || body.require_reason === false) ? 0 : 1)
