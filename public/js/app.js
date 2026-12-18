@@ -927,8 +927,8 @@ App.renderNavbar = () => {
         <div class="user-pill">
           ${user.discord_avatar
             ? `<img class="user-avatar" style="border-radius:50%" src="/api/img?u=${encodeURIComponent(`https://cdn.discordapp.com/avatars/${user.discord_id}/${user.discord_avatar}.png?size=64`)}" alt="" data-fb-text="${App.escapeHtml((user.discord_username || user.email || '?').trim().slice(0, 1).toUpperCase())}" />`
-            : `<div class="user-avatar">${App.escapeHtml((user.email[0] || '?').toUpperCase())}</div>`}
-          <span>${App.escapeHtml(user.discord_username || user.email)}</span>
+            : `<div class="user-avatar">${App.escapeHtml(((user.discord_username || user.email || '?').trim().slice(0, 1) || '?').toUpperCase())}</div>`}
+          <span>${App.escapeHtml(user.discord_username || user.email || 'Compte Discord')}</span>
           <span class="chip" style="color:#57F287;border-color:rgba(87,242,135,.4)"><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M10.2 13.8a3.6 3.6 0 0 0 5.2.2l2.6-2.6a3.7 3.7 0 0 0-5.2-5.2l-1.4 1.4"/><path d="M13.8 10.2a3.6 3.6 0 0 0-5.2-.2L6 12.6a3.7 3.7 0 0 0 5.2 5.2l1.4-1.4"/></svg></span>
         </div>
         <button class="btn btn-ghost btn-sm" id="nav-logout" title="Déconnexion" aria-label="Se déconnecter du tableau de bord"><span class="nl-ico"><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.4 20.4H5.6a2 2 0 0 1-2-2V5.6a2 2 0 0 1 2-2h3.8"/><path d="M15.6 16.8 20.4 12l-4.8-4.8"/><path d="M20.4 12H9.4"/></g></svg></span><span class="nl-lbl">Déconnexion</span></button>

@@ -1845,3 +1845,38 @@ html.hx-light .banned-grid > div,
 html.hx-light .banned-countdown { background: #f2f3f5; border-color: #d7dbe0; }
 html.hx-light .banned-countdown { border-color: rgba(224, 122, 95, .5); }
 html.hx-light .banned-clock { color: #b3543d; }
+
+/* Mode clair pages publiques : bouton secondaire du héros/CTA, menu burger et encart OAuth */
+html.hx-light #public-landing .pub-hero-actions .btn:not(.btn-primary):not(.btn-discord),
+html.hx-light #public-landing .hp-cta-inner .btn:not(.btn-primary):not(.btn-discord) {
+  color: #1c1e26;
+  background: #ffffff;
+  border-color: #d7dbe0;
+}
+html.hx-light #public-landing .pub-hero-actions .btn:not(.btn-primary):not(.btn-discord):hover,
+html.hx-light #public-landing .hp-cta-inner .btn:not(.btn-primary):not(.btn-discord):hover {
+  background: #e9ecf2;
+  border-color: #b5bac1;
+}
+html.hx-light .nav-burger {
+  background: #ffffff;
+  border-color: #d7dbe0;
+}
+html.hx-light .nav-menu {
+  border-top-color: #e4e6ef;
+}
+html.hx-light .nav-menu a {
+  color: #343846;
+}
+html.hx-light .nav-menu a:hover,
+html.hx-light .nav-menu a:focus-visible {
+  background: #e9ecf2;
+  color: #1c1e26;
+}
+html.hx-light .auth-trust {
+  background: #f2f3f5;
+  border-color: #d7dbe0;
+}
+html.hx-light .auth-trust span {
+  color: #43485a;
+}

@@ -2065,7 +2065,7 @@ html.hx-light {
 }html.hx-light body:has(.dashboard-shell-host),
 html.hx-light body:has(.dashboard-shell-host) #app,
 html.hx-light .dashboard-shell-host .dash-shell,
-html.hx-light .dashboard-shell-host .dash-main { background: #f2f3f5; }html.hx-light body:has(.dashboard-shell-host) .navbar { background: #e3e5e8; border-color: #c7c9cc; }html.hx-light .dashboard-shell-host .dash-card,
+html.hx-light .dashboard-shell-host .dash-main { background: #f2f3f5; }html.hx-light body:has(.dashboard-shell-host) .navbar { background: #e3e5e8 !important; border-color: #c7c9cc; }html.hx-light .dashboard-shell-host .dash-card,
 html.hx-light .dashboard-shell-host .dash-card[data-dash-card] { background: #f2f3f5 !important; border-color: #b5bac1; }html.hx-light .dashboard-shell-host .dash-stat,
 html.hx-light .dashboard-shell-host .ov-intro,
 html.hx-light .dashboard-shell-host .dash-hero,
@@ -2231,7 +2231,7 @@ html.hx-light .dashboard-shell-host textarea.dash-input { color: #2e3338 !import
 .dashboard-shell-host .ov-progress-value { background: #e07a5f; box-shadow: none; }.dashboard-shell-host .dash-stat { border-left-color: #e07a5f; background: #40444b !important; }.dashboard-shell-host .dash-table th { background: #2b2d31; }.dashboard-shell-host .dash-table tbody tr:hover td { background: rgba(224,122,95,.08); }.dashboard-shell-host .dash-bnav { background: #2b2d31; border-color: #202225; }.dashboard-shell-host .bnav-item.active { color: #e07a5f; }.dashboard-shell-host .bnav-item.active .bnav-ico { background: rgba(224,122,95,.16); }.dashboard-shell-host .bnav-item.active::before { background: #e07a5f; }html.hx-light .dashboard-shell-host .dash-shell,
 html.hx-light .dashboard-shell-host .dash-main,
 html.hx-light body:has(.dashboard-shell-host),
-html.hx-light body:has(.dashboard-shell-host) #app { background: #f2f3f5; }html.hx-light body:has(.dashboard-shell-host) .navbar { background: #e3e5e8; border-color: #c7c9cc; }html.hx-light .dashboard-shell-host #dash-content > .dash-card[data-dash-card],
+html.hx-light body:has(.dashboard-shell-host) #app { background: #f2f3f5; }html.hx-light body:has(.dashboard-shell-host) .navbar { background: #e3e5e8 !important; border-color: #c7c9cc; }html.hx-light .dashboard-shell-host #dash-content > .dash-card[data-dash-card],
 html.hx-light .dashboard-shell-host .ov-activity-grid > .dash-card[data-dash-card] { border-color: #b5bac1; }html.hx-light .dashboard-shell-host .dash-card[data-dash-card] .card-heading h3,
 html.hx-light .dashboard-shell-host .dash-card h3,
 html.hx-light .dashboard-shell-host .module-header-copy h1 { color: #2e3338; }html.hx-light .dashboard-shell-host .dash-card[data-dash-card] .card-heading .desc,
@@ -3036,7 +3036,10 @@ html.hx-light .dd-panel {
   box-shadow: 0 18px 50px -12px rgba(35, 40, 80, .25), 0 2px 8px rgba(35, 40, 80, .12);
 }html.hx-light .dd-panel .dd-search { border-bottom-color: #e3e6ee; }html.hx-light .dd-panel .dd-search input { background: #eef0f5; border-color: #c8ccd6; color: #1c1e26; }html.hx-light .dd-panel .dd-search input:focus { background: #ffffff; }html.hx-light .dd-panel .dd-search input::placeholder { color: #5c6272; }html.hx-light .dd-panel .dd-opt-ico { background: rgba(0, 0, 0, .05); }html.hx-light .dd-panel .dd-empty { color: #5d6375; }html.hx-light .dd-panel .dd-add-btn { background: transparent; }/* 2️⃣5️⃣ Tiroir « Plus » (mobile) : même traitement — fond blanc,
    textes foncés, rails et pied clairs. */
-html.hx-light .dash-mobile-modules-drawer { background: #ffffff; color: #1c1e26; border-right-color: #dfe2ec; box-shadow: 12px 0 28px rgba(35, 40, 80, .18); }html.hx-light .dash-mobile-drawer-head { background: #f0f1f7; border-bottom-color: #dfe2ec; }html.hx-light .dash-mobile-site-links button { color: #5d6375; border-bottom-color: rgba(190, 196, 210, .4); }html.hx-light .dash-mobile-site-links button:hover { color: #1c1e26; background: #e3e6ee; }html.hx-light .dash-mobile-drawer-account { background: #f0f1f7; border-top-color: #dfe2ec; }html.hx-light .dash-mobile-drawer-account small { color: #5d6375; }html.hx-light .dash-mobile-server-rail { background: #f0f1f7; border-right-color: #dfe2ec; }html.hx-light .dash-mobile-server-item { background: #ffffff; color: #1c1e26; }html.hx-light .dash-mobile-server-item.active { background: #e07a5f; color: #ffffff; }html.hx-light .dash-mobile-module-list { background: #ffffff; }html.hx-light .dash-mobile-module-group { color: #5c6272; }html.hx-light .dash-mobile-module-item { color: #5d6375; }html.hx-light .dash-mobile-module-item:hover, html.hx-light .dash-mobile-module-item.active { color: #1c1e26; }/* 2️⃣6️⃣ Contenu extrême (audit I) : nom de serveur de 90 caractères,
+html.hx-light .dash-mobile-drawer,
+html.hx-light .dash-mobile-modules-drawer { background: #ffffff; color: #1c1e26; border-right-color: #dfe2ec; box-shadow: 12px 0 28px rgba(35, 40, 80, .18); }html.hx-light .dash-mobile-drawer-head { background: #f0f1f7; border-bottom-color: #dfe2ec; color: #1c1e26; }html.hx-light .dash-mobile-drawer-head b,
+html.hx-light .dash-mobile-drawer-account b { color: #1c1e26; }html.hx-light .dash-mobile-site-links button { color: #5d6375; border-bottom-color: rgba(190, 196, 210, .4); }html.hx-light .dash-mobile-site-links button:hover { color: #1c1e26; background: #e3e6ee; }html.hx-light .dash-mobile-drawer-account { background: #f0f1f7; border-top-color: #dfe2ec; }html.hx-light .dash-mobile-drawer-account small { color: #5d6375; }html.hx-light .dash-mobile-server-rail { background: #f0f1f7; border-right-color: #dfe2ec; }html.hx-light .dash-mobile-server-item { background: #ffffff; color: #1c1e26; }html.hx-light .dash-mobile-server-item.active { background: #e07a5f; color: #ffffff; }html.hx-light .dash-mobile-module-list { background: #ffffff; }html.hx-light .dash-mobile-module-group { color: #5c6272; }html.hx-light .dash-mobile-module-item { color: #5d6375; }html.hx-light .dash-mobile-module-item:hover { color: #1c1e26; background: #f0f1f7; }html.hx-light .dash-mobile-module-item.active { color: #9c3f1f; background: rgba(var(--d-accent-rgb), .12); }html.hx-light .dash-mobile-navbtn:hover,
+html.hx-light .dash-mobile-navbtn[aria-expanded="true"] { color: #1c1e26; background: #e3e6ee; }/* 2️⃣6️⃣ Contenu extrême (audit I) : nom de serveur de 90 caractères,
    mots interminables → plus jamais de défilement horizontal.
    - fil d'Ariane : ellipsis (comme Discord)
    - titres de module : retour à la ligne forcé
@@ -5142,6 +5145,7 @@ html.hx-light .dashboard-shell-host .ov-config-empty {
   .dashboard-shell-host .module-header-copy { min-width: 0 !important; }
   .dashboard-shell-host .module-header-copy .sub { max-width: 100% !important; white-space: normal !important; }
   .dashboard-shell-host .module-header-meta { justify-self: end !important; flex-wrap: nowrap !important; }
+  .dashboard-shell-host .module-header-meta { max-width: none !important; }
 }/* ---------- 7 bis. Sélecteur multiple : un champ, un verbe ---------- */
 /* Le bouton « ＋ Ajouter » gardait son propre cadre pointillé DANS le cadre du
    champ : deux bordures pour un seul contrôle, et le libellé du bouton passait
@@ -5754,7 +5758,7 @@ html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-btn {
   max-width: 100%;
   word-break: break-word;
 }
-.adv-discord-preview .adv-dc-btn-1 { background: #5865f2; }
+.adv-discord-preview .adv-dc-btn-1 { background: rgb(88 101 242); }
 .adv-discord-preview .adv-dc-btn-2 { background: #4e5058; }
 .adv-discord-preview .adv-dc-btn-3 { background: #248046; }
 .adv-discord-preview .adv-dc-btn-4 { background: #da373c; }
@@ -5809,4 +5813,127 @@ html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-empty {
 html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-type-title { color: #f2f3f5; }
 html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-type-desc { color: #b5bac1; }
 html.hx-light .dashboard-shell-host .adv-discord-preview .adv-dc-intro { color: #dbdee1; }
+
+/* ---------- Aperçus Tickets classique / menu / salon privé & bannières Anti-nuke ---------- */
+/* Classes dédiées (App.assainir retire les attributs style inline). */
+.tk-preview-heading { margin: 0 0 8px; }
+.tk-preview-box {
+  background: #313338;
+  border-radius: 8px;
+  padding: 14px;
+  color: #dbdee1;
+  font-size: 13px;
+}
+html.hx-light .dashboard-shell-host .tk-preview-box {
+  background: #313338;
+  color: #dbdee1;
+}
+.tk-preview-msg { margin-bottom: 10px; color: #dbdee1; }
+html.hx-light .dashboard-shell-host .tk-preview-msg { color: #dbdee1; }
+.tk-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgb(88 101 242);
+  color: #fff;
+  font-weight: 700;
+  padding: 7px 16px;
+  border-radius: 4px;
+}
+.tk-preview-btn.is-secondary { background: #4e5058; }
+.tk-preview-btn.is-success { background: #248046; }
+.tk-preview-btn.is-danger { background: #da373c; }
+html.hx-light .dashboard-shell-host .tk-preview-box .tk-preview-btn { color: #ffffff !important; }
+.tk-preview-types {
+  margin-top: 12px;
+  border: 1px solid #1e1f22;
+  border-radius: 4px;
+  padding: 9px 12px;
+  color: #a8abaf;
+  text-align: left;
+}
+html.hx-light .dashboard-shell-host .tk-preview-box .tk-preview-types { color: #a8abaf; }
+.tk-preview-type-row { padding: 4px 0; }
+.tk-preview-type-row b,
+html.hx-light .dashboard-shell-host .tk-preview-box .tk-preview-type-row b { color: #dbdee1 !important; }
+.tk-preview-qbadge,
+html.hx-light .dashboard-shell-host .tk-preview-box .tk-preview-qbadge {
+  font-size: 11px;
+  background: rgb(88 101 242 / .2);
+  color: #aab1ff !important;
+  padding: 1px 7px;
+  border-radius: 8px;
+}
+.tk-preview-tdesc,
+html.hx-light .dashboard-shell-host .tk-preview-box .tk-preview-tdesc {
+  font-size: 11px;
+  margin-left: 20px;
+  color: #949ba4 !important;
+}
+.tk-preview-empty,
+html.hx-light .dashboard-shell-host .tk-preview-box .tk-preview-empty {
+  margin-top: 10px;
+  color: #a8abaf !important;
+  font-size: 12px;
+}
+.tk-room-steps {
+  margin-top: 10px;
+  border-top: 1px solid #1e1f22;
+  padding: 8px 0 2px;
+}
+.tk-room-steps-title,
+html.hx-light .dashboard-shell-host .tk-room-steps-title {
+  font-weight: 600;
+  margin-bottom: 3px;
+  color: #f2f3f5;
+}
+.tk-room-steps-body,
+html.hx-light .dashboard-shell-host .tk-room-steps-body {
+  white-space: pre-wrap;
+  color: #c9ccd1;
+}
+.tk-room-steps-empty,
+html.hx-light .dashboard-shell-host .tk-room-steps-empty {
+  margin-top: 10px;
+  border-top: 1px solid #1e1f22;
+  padding: 8px 0 2px;
+  color: #a8abaf;
+  font-size: 12px;
+}
+.nk-audit-ok { margin: 10px 0 0; }
+.nk-audit-banner {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(254, 231, 92, .4);
+  border-radius: 8px;
+  background: rgba(254, 231, 92, .08);
+  font-size: 13px;
+}
+html.hx-light .dashboard-shell-host .nk-audit-banner {
+  border-color: rgba(154, 103, 0, .35);
+  background: rgba(254, 231, 92, .16);
+  color: #4d3500;
+}
+.nk-danger-note {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .04);
+  font-size: 13px;
+}
+.nk-danger-note.is-ban {
+  border-color: rgba(237, 66, 69, .4);
+  background: rgba(237, 66, 69, .08);
+}
+html.hx-light .dashboard-shell-host .nk-danger-note {
+  border-color: var(--ui-line);
+  background: #f7f8fb;
+  color: #2e3338;
+}
+html.hx-light .dashboard-shell-host .nk-danger-note.is-ban {
+  border-color: rgba(192, 53, 55, .35);
+  background: rgba(237, 66, 69, .08);
+  color: #6b1d20;
+}
 

@@ -3065,11 +3065,11 @@ Dashboard.renderers.tickets = async (content, data) => {
     const steps = fill(croom.querySelector('#tr-steps').value.trim());
     const box = croom.querySelector('[data-room-preview]');
     const stepsPreview = steps
-      ? `<div style="margin-top:10px;border-top:1px solid #1E1F22;padding:8px 0 2px">
-          <div style="font-weight:600;margin-bottom:3px">Déroulement de la prise en charge</div>
-          <div style="white-space:pre-wrap;color:#C9CCD1">${App.escapeHtml(steps)}</div>
+      ? `<div class="tk-room-steps">
+          <div class="tk-room-steps-title">Déroulement de la prise en charge</div>
+          <div class="tk-room-steps-body">${App.escapeHtml(steps)}</div>
         </div>`
-      : `<div style="margin-top:10px;border-top:1px solid #1E1F22;padding:8px 0 2px;color:#A8ABAF;font-size:12px">À la fermeture définitive, la transcription vous est envoyée en MP.</div>`;
+      : `<div class="tk-room-steps-empty">À la fermeture définitive, la transcription vous est envoyée en MP.</div>`;
     box.innerHTML = `
       <div class="dash-label" style="margin:0 0 8px">Aperçu de l’embed du salon privé</div>
       <div style="background:#313338;border-radius:8px;overflow:hidden;color:#DBDEE1;font-size:13px">
@@ -3176,18 +3176,19 @@ Dashboard.renderers.tickets = async (content, data) => {
   const renderPreview = () => {
     const label = c.querySelector('#t-label').value.trim() || 'Ouvrir un ticket';
     const style = c.querySelector('#t-style').value;
-    const color = btnColors[style] || '#5865F2';
+    const btnToneClass = style === 'Success' ? 'is-success' : style === 'Danger' ? 'is-danger' : style === 'Secondary' ? 'is-secondary' : 'is-primary';
+    const msgText = (c.querySelector('#t-msg') && c.querySelector('#t-msg').value.trim()) || t.message || 'Besoin d\'aide ? Ouvrez un ticket !';
     const typesListe = typesData.filter((x) => x.label);
     // v397 — deux fragments HTML volontaires : la liste des types et le
     // panneau entier. Chacun est construit avec des champs déjà échappés,
     // puis passé au nettoyeur avant d'être écrit dans la page.
-    const typesBlocHtml = App.assainir(`<div style="margin-top:12px;border:1px solid #1E1F22;border-radius:4px;padding:9px 12px;color:#A8ABAF;text-align:left">${typesListe.map((x) => `<div style="padding:4px 0">${App.escapeHtml(x.emoji || '')} <b style="color:#DBDEE1">${App.escapeHtml(x.label)}</b>${(x.questions || []).length ? ` <span style="font-size:11px;background:rgba(88,101,242,.2);color:#aab1ff;padding:1px 7px;border-radius:8px">${App.pluriel(x.questions.length, 'question', 'questions')}</span>` : ''}${x.description ? `<div style="font-size:11px;margin-left:20px;color:#949BA4">${App.escapeHtml(x.description.slice(0, 70))}${x.description.length > 70 ? '…' : ''}</div>` : ''}</div>`).join('')}</div>`);
-    const aucunTypeHtml = '<div style="margin-top:10px;color:#A8ABAF;font-size:12px">Aucun type → un simple bouton s\'affichera.</div>';
+    const typesBlocHtml = App.assainir(`<div class="tk-preview-types">${typesListe.map((x) => `<div class="tk-preview-type-row">${App.escapeHtml(x.emoji || '')} <b>${App.escapeHtml(x.label)}</b>${(x.questions || []).length ? ` <span class="tk-preview-qbadge">${App.pluriel(x.questions.length, 'question', 'questions')}</span>` : ''}${x.description ? `<div class="tk-preview-tdesc">${App.escapeHtml(x.description.slice(0, 70))}${x.description.length > 70 ? '…' : ''}</div>` : ''}</div>`).join('')}</div>`);
+    const aucunTypeHtml = '<div class="tk-preview-empty">Aucun type → un simple bouton s\'affichera.</div>';
     preview.innerHTML = App.assainir(`
-      <div class="dash-label" style="margin:0 0 8px">Aperçu du panneau sur Discord</div>
-      <div style="background:#313338;border-radius:8px;padding:14px;color:#DBDEE1;font-size:13px">
-        <div style="margin-bottom:10px">${App.escapeHtml(t.message || 'Besoin d\'aide ? Ouvrez un ticket !')}</div>
-        <span style="display:inline-flex;align-items:center;gap:6px;background:${App.texte(color)};color:#fff;font-weight:700;padding:7px 16px;border-radius:4px">${App.escapeHtml(label)}</span>
+      <div class="dash-label tk-preview-heading">Aperçu du panneau sur Discord</div>
+      <div class="tk-preview-box">
+        <div class="tk-preview-msg">${App.escapeHtml(msgText)}</div>
+        <span class="tk-preview-btn ${btnToneClass}">${App.escapeHtml(label)}</span>
         ${typesListe.length ? typesBlocHtml : aucunTypeHtml}
       </div>`);
   };
@@ -3398,7 +3399,7 @@ Dashboard.renderers.tickets = async (content, data) => {
     const custom = val.match(/^<(a?):[a-zA-Z0-9_]+:(\d{15,22})>$/);
     if (custom) {
       const ext = custom[1] ? 'gif' : 'png';
-      return `<img class="adv-dc-emoji" src="https://cdn.discordapp.com/emojis/${custom[2]}.${ext}?size=48" alt="" />`;
+      return `<img class="adv-dc-emoji" src="/api/img?u=${encodeURIComponent(`https://cdn.discordapp.com/emojis/${custom[2]}.${ext}?size=48`)}" alt="" />`;
     }
     const text = val || fallback;
     return text ? `${App.escapeHtml(text)} ` : '';
@@ -4292,8 +4293,9 @@ Dashboard.renderers.levels = async (content, data) => {
 Dashboard.renderers.economy = async (content, data) => {
   const root = Dashboard.header(content, '', 'Économie', 'Coins, transferts et classement du serveur. Les membres utilisent /daily, /balance, /pay et /leaderboard.');
   const lb = await App.api(`/bots/${Dashboard.state.bot.id}/economy/leaderboard?guild_id=${Dashboard.state.guildId}`);
+  const lbTop = Array.isArray(lb && lb.top) ? lb.top : [];
   const c = Dashboard.card(root, 'Classement', 'Les 25 membres les plus riches de ce serveur.');
-  if (!lb.top.length) c.appendChild(App.el(`<div class="dash-empty"><div class="big">${App.glyphe('piece', { taille: 26 })}</div>Aucune transaction pour l\'instant · les membres gagnent des coins avec /daily !</div>`));
+  if (!lbTop.length) c.appendChild(App.el(`<div class="dash-empty"><div class="big">${App.glyphe('piece', { taille: 26 })}</div>Aucune transaction pour l\'instant · les membres gagnent des coins avec /daily !</div>`));
   else {
     const table = App.el(`<table class="dash-table"><thead><tr><th>#</th><th>Membre</th><th>Coins</th><th>Série 🔥</tr></thead><tbody></tbody></table>`);
     const tb = table.querySelector('tbody');
@@ -4301,13 +4303,13 @@ Dashboard.renderers.economy = async (content, data) => {
     // quand on l'a, sinon la mention Discord sera rendue par le client ;
     // le texte brut « <@123…> » n'apparaissait que parce que le tableau
     // n'est pas du HTML Discord.
-    lb.top.forEach((r, i) => tb.appendChild(App.el(`<tr><td>${['','',''][i] || i + 1}</td><td>${Dashboard.nomMembreTable(r)}</td><td class="num">${Dashboard.nombre(r.coins)}</td><td class="num">${Number(r.daily_streak) > 1 ? `${Number(r.daily_streak)} j` : '—'}</td></tr>`)));
+    lbTop.forEach((r, i) => tb.appendChild(App.el(`<tr><td>${['','',''][i] || i + 1}</td><td>${Dashboard.nomMembreTable(r)}</td><td class="num">${Dashboard.nombre(r.coins)}</td><td class="num">${Number(r.daily_streak) > 1 ? `${Number(r.daily_streak)} j` : '—'}</td></tr>`)));
     c.appendChild(table);
     // Export CSV (v190)
     const exp = App.el(`<div style="margin-top:12px"><button class="btn btn-sm" id="exp-csv">Exporter en CSV</button></div>`);
     c.appendChild(exp);
     exp.querySelector('#exp-csv').onclick = () => {
-      const rows = lb.top.map((r, i) => ({ rang: i + 1, user_id: r.user_id, coins: r.coins, serie_jours: Number(r.daily_streak) || 0 }));
+      const rows = lbTop.map((r, i) => ({ rang: i + 1, user_id: r.user_id, coins: r.coins, serie_jours: Number(r.daily_streak) || 0 }));
       App.downloadCSV(`economie_${Dashboard.state.guildId}.csv`, rows);
     };
   }
@@ -4396,10 +4398,11 @@ Dashboard.renderers.moderation = async (content, data) => {
   // v314 — les mots viennent TOUJOURS du serveur. Un brouillon local
   // ne doit plus ressusciter un mot déjà supprimé.
   const blacklist = data.blacklist || [];
-  const [{ sanctions }, memberResult] = await Promise.all([
+  const [sanctionsRes, memberResult] = await Promise.all([
     App.api(`/bots/${bot.id}/guilds/${guildId}/sanctions`),
     App.api(`/bots/${bot.id}/guilds/${guildId}/members`).catch(() => ({ members: [] })),
   ]);
+  const sanctions = Array.isArray(sanctionsRes && sanctionsRes.sanctions) ? sanctionsRes.sanctions : [];
   const automodMembers = (memberResult.members || []).map((member) => ({
     id: String(member.id),
     name: String(member.username || member.tag || member.id),
@@ -5420,8 +5423,8 @@ Dashboard.renderers.antinuke = async (content, data) => {
 
     // --- Alerte sur la permission d'audit : sans elle, aucune sanction. ---
     const auditBanner = st.audit && st.audit.ok
-      ? `<div class="desc" style="margin:10px 0 0">Journal d’audit lisible · Hoxera peut identifier les auteurs.</div>`
-      : `<div style="margin:10px 0 0;padding:10px 12px;border:1px solid rgba(254,231,92,.4);border-radius:8px;background:rgba(254,231,92,.08);font-size:13px">
+      ? `<div class="desc nk-audit-ok">Journal d’audit lisible · Hoxera peut identifier les auteurs.</div>`
+      : `<div class="nk-audit-banner">
           <b>Journal d’audit illisible</b> (${App.escapeHtml((st.audit && st.audit.reason) || 'bot hors ligne')}).<br />
           Donnez à Hoxera la permission <b>« Voir le journal d’audit »</b> dans Paramètres du serveur → Rôles.
           Sans elle, Hoxera <b>alerte mais ne sanctionne jamais</b> : il ne peut pas prouver qui a agi.
@@ -5435,7 +5438,7 @@ Dashboard.renderers.antinuke = async (content, data) => {
       lockdown: `Les salons sont verrouillés pour stopper l’hémorragie. Réouverture depuis Modération → Bouclier anti-raid.`,
       alert: `Mode le plus sûr : Hoxera signale, vous décidez. Idéal pour les premiers jours, le temps de voir si vos seuils sont bons.`,
     };
-    const dangerNote = `<div style="margin-top:10px;padding:10px 12px;border:1px solid ${cfg.action === 'ban' ? 'rgba(237,66,69,.4)' : 'rgba(255,255,255,.14)'};border-radius:8px;background:${cfg.action === 'ban' ? 'rgba(237,66,69,.08)' : 'rgba(255,255,255,.04)'};font-size:13px">${App.assainir(notes[cfg.action] || notes.alert)}</div>`;
+    const dangerNote = `<div class="nk-danger-note${cfg.action === 'ban' ? ' is-ban' : ''}">${App.assainir(notes[cfg.action] || notes.alert)}</div>`;
 
     cfgBox.innerHTML = `
       <label class="dash-label">Activer l’anti-nuke</label>
@@ -6507,10 +6510,13 @@ Dashboard.renderers.stats = async (content) => {
   let s;
   try { s = await App.api(`/bots/${bot.id}/guilds/${guildId}/stats`); }
   catch (e) { root.appendChild(App.el(`<div class="dash-empty">${App.escapeHtml(e.message)}</div>`)); return; }
+  const activity = Array.isArray(s && s.activity) ? s.activity : [];
+  const joins = Array.isArray(s && s.joins) ? s.joins : [];
+  const topActive = Array.isArray(s && s.top_active) ? s.top_active : [];
 
-  const maxMsgs = Math.max(...s.activity.map((d) => d.messages), 1);
-  const maxJoins = Math.max(...s.joins.map((d) => d.members), 1);
-  const dayLabels = s.activity.map((d) => new Date(d.day + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }));
+  const maxMsgs = Math.max(...activity.map((d) => d.messages), 1);
+  const maxJoins = Math.max(...joins.map((d) => d.members), 1);
+  const dayLabels = activity.map((d) => new Date(d.day + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }));
 
   const bars = (values, max, color, unit, labels) => values.map((v, i) => `
     <div class="bar-col">
@@ -6520,16 +6526,16 @@ Dashboard.renderers.stats = async (content) => {
     </div>`).join('');
 
   const c1 = Dashboard.card(root, 'Messages par jour', '');
-  c1.appendChild(App.el(`<div class="chart">${bars(s.activity.map((d) => d.messages), maxMsgs, 'linear-gradient(180deg,#5865F2,#4752c4)', 'msg', dayLabels)}</div>`));
-  if (!s.activity.some((d) => d.messages)) c1.appendChild(App.el(`<div class="desc" style="margin-top:8px">Les statistiques commencent à se remplir dès que les membres discutent !</div>`));
+  c1.appendChild(App.el(`<div class="chart">${bars(activity.map((d) => d.messages), maxMsgs, 'linear-gradient(180deg,#5865F2,#4752c4)', 'msg', dayLabels)}</div>`));
+  if (!activity.some((d) => d.messages)) c1.appendChild(App.el(`<div class="desc" style="margin-top:8px">Les statistiques commencent à se remplir dès que les membres discutent !</div>`));
 
   const c2 = Dashboard.card(root, 'Nouveaux membres par jour', '');
-  c2.appendChild(App.el(`<div class="chart">${bars(s.joins.map((d) => d.members), maxJoins, 'linear-gradient(180deg,#57F287,#3ba55d)', 'mbr', dayLabels)}</div>`));
+  c2.appendChild(App.el(`<div class="chart">${bars(joins.map((d) => d.members), maxJoins, 'linear-gradient(180deg,#57F287,#3ba55d)', 'mbr', dayLabels)}</div>`));
 
   const c3 = Dashboard.card(root, 'Top actifs (7 jours)', 'Les membres qui discutent le plus.');
-  if (!s.top_active.length) c3.appendChild(App.el(`<div class="dash-empty">Pas encore assez de messages.</div>`));
+  if (!topActive.length) c3.appendChild(App.el(`<div class="dash-empty">Pas encore assez de messages.</div>`));
   else {
-    s.top_active.forEach((t, i) => {
+    topActive.forEach((t, i) => {
       c3.appendChild(App.el(`
         <div class="dash-member" style="border:none;padding:7px 2px">
           ${Dashboard.decoWrap(`<img class="m-avatar" src="${App.escapeHtml(t.avatar)}" alt="" loading="lazy" />`, t.deco)}
@@ -6542,14 +6548,16 @@ Dashboard.renderers.stats = async (content) => {
   // Commandes utilisées (stats d'utilisation v88)
   try {
     const cs = await App.api(`/bots/${bot.id}/guilds/${guildId}/stats/commands`);
-    const c4 = Dashboard.card(root, 'Commandes utilisées', `${App.pluriel(cs.total, 'commande utilisée', 'commandes utilisées')} sur 30 jours.`);
-    if (!cs.total) {
+    const csByDay = Array.isArray(cs && cs.byDay) ? cs.byDay : [];
+    const csTop = Array.isArray(cs && cs.top) ? cs.top : [];
+    const c4 = Dashboard.card(root, 'Commandes utilisées', `${App.pluriel((cs && cs.total) || 0, 'commande utilisée', 'commandes utilisées')} sur 30 jours.`);
+    if (!(cs && cs.total) || !csByDay.length) {
       c4.appendChild(App.el(`<div class="desc" style="margin:0">Les compteurs se remplissent dès que les membres utilisent les commandes.</div>`));
     } else {
-      const maxCmd = Math.max(...cs.byDay.map((d) => d.commands), 1);
-      c4.appendChild(App.el(`<div class="chart">${bars(cs.byDay.map((d) => d.commands), maxCmd, 'linear-gradient(180deg,#8B5CF6,#6d28d9)', 'cmd', cs.byDay.map((d) => new Date(d.day + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })))}</div>`));
+      const maxCmd = Math.max(...csByDay.map((d) => d.commands), 1);
+      c4.appendChild(App.el(`<div class="chart">${bars(csByDay.map((d) => d.commands), maxCmd, 'linear-gradient(180deg,#8B5CF6,#6d28d9)', 'cmd', csByDay.map((d) => new Date(d.day + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })))}</div>`));
       c4.appendChild(App.el(`<div class="dash-label" style="margin-top:12px">Top commandes (30 j)</div>`));
-      cs.top.slice(0, 8).forEach((c5, i) => {
+      csTop.slice(0, 8).forEach((c5, i) => {
         c4.appendChild(App.el(`
           <div style="display:flex;align-items:center;gap:10px;padding:6px 2px;border-bottom:1px solid #222434">
             <span style="font-size:16px">${['','',''][i] || `#${i + 1}`}</span>
@@ -7134,7 +7142,8 @@ Dashboard.renderers.quiz = async (content, data) => {
   };
 
   // Classement
-  const { top } = await App.api(`/bots/${bot.id}/guilds/${guildId}/quiz/top`);
+  const quizTopRes = await App.api(`/bots/${bot.id}/guilds/${guildId}/quiz/top`);
+  const top = Array.isArray(quizTopRes && quizTopRes.top) ? quizTopRes.top : [];
   const c2 = Dashboard.card(root, 'Classement Quiz', 'Les 25 meilleurs joueurs de ce serveur.');
   if (!top.length) c2.appendChild(App.el(`<div class="dash-empty"><div class="big">${App.glyphe('cerveau', { taille: 26 })}</div>Personne n\'a encore joué au quiz · lancez <b>/quiz</b> sur le serveur !</div>`));
   else {
@@ -7722,7 +7731,8 @@ Dashboard.renderers.server = async (content, data) => {
   };
 
   // Rôles temporaires actifs
-  const { roles } = await App.api(`/bots/${bot.id}/guilds/${guildId}/temproles`);
+  const tempRes = await App.api(`/bots/${bot.id}/guilds/${guildId}/temproles`);
+  const roles = Array.isArray(tempRes && tempRes.roles) ? tempRes.roles : [];
   const c2 = Dashboard.card(root, '⏳ Rôles temporaires', 'Donnés avec /temprole · retirés automatiquement à l\'expiration.');
   if (!roles.length) c2.appendChild(App.el(`<div class="dash-empty">Aucun rôle temporaire actif.</div>`));
   roles.forEach((r) => {
@@ -7922,7 +7932,8 @@ Dashboard.renderers.commands = async (content) => {
 Dashboard.renderers.modules = async (content) => {
   const bot = Dashboard.state.bot;
   const root = Dashboard.header(content, '', 'Modules pré-faits', 'Activez des commandes en un clic · elles s\'enregistrent automatiquement sur tous les serveurs du bot.');
-  const { modules } = await App.api(`/bots/${bot.id}/modules`);
+  const modulesRes = await App.api(`/bots/${bot.id}/modules`);
+  const modules = Array.isArray(modulesRes && modulesRes.modules) ? modulesRes.modules : [];
   const grid = App.el(`<div class="dash-grid"></div>`);
   modules.forEach((m) => {
     const cmds = m.commands || [];
