@@ -45,9 +45,9 @@ check('mode clair prévu pour la console fondatrice',
   css.includes('html.hx-light .admin-platform-page {'));
 check('cache des sept assets et du Service Worker en v360',
   (index.match(/\?v=406i/g) || []).length === 10 && sw.includes("const CACHE = 'hoxera-v406i';"));
-check('v360 annoncée dans le journal, v359 conservée comme précédente',
-  changelog.VERSION === 360 && changelog.VERSIONS[0].v === 360
-    && changelog.VERSIONS[1].v === 359);
+check('v359 conservée dans le journal sous la version courante',
+  changelog.VERSION >= 360 && changelog.VERSIONS[0].v === changelog.VERSION
+    && changelog.VERSIONS.some((entry) => entry.v === 359));
 
 console.log(`\nRésultat v359 : ${ok} ✅ / ${failed} ❌`);
 if (failed) process.exitCode = 1;

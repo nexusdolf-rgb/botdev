@@ -173,10 +173,10 @@ async function main() {
       && i18n.t('en', 'ticket_dm_open_button') === '🎫 Open my ticket'
       && i18n.t('fr', 'transcript_button') === '📄 Voir la transcription'
       && i18n.t('en', 'transcript_button') === '📄 View transcript');
-  check('le journal conserve v353 et démarre désormais en v359',
-    changelog.VERSION === 360 && changelog.VERSIONS[0].v === 360
-      && changelog.VERSIONS[1].v === 359 && changelog.VERSIONS.some((entry) => entry.v === 353)
-      && changelog.NOTES.v === 360);
+  check('le journal conserve v353 sous la version courante',
+    changelog.VERSION >= 360 && changelog.VERSIONS[0].v === changelog.VERSION
+      && changelog.VERSIONS.some((entry) => entry.v === 353)
+      && changelog.NOTES.v === changelog.VERSION);
   const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
   check('cache web actualisé : ?v=406i 10 fois et hoxera-v406i',

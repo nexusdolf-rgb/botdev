@@ -130,15 +130,15 @@ console.log('— Journal des versions /update —');
 const current = changelog.VERSIONS[0];
 const previous = changelog.VERSIONS[1];
 check('v352 reste dans le journal après l’ajout de versions récentes',
-  changelog.VERSION === 360 && current.v === 360 && changelog.NOTES.v === 360
+  changelog.VERSION >= 360 && current.v === changelog.VERSION && changelog.NOTES.v === changelog.VERSION
     && changelog.VERSIONS.some((entry) => entry.v === 352));
 const home = changelog.buildHomePanel(1);
 const homeText = v2.allText(home);
-check('/update présente la version courante puis v359',
+check('/update présente la version courante puis la précédente',
   v2.title(home) === `🚀 Mises à jour de Hoxera (v${current.v})`
-    && previous.v === 359
+    && previous.v < current.v
     && homeText.includes(`**v${current.v} — ${current.title}**`)
-    && homeText.includes('**v359 — Espace fondateur repensé**'));
+    && homeText.includes(`**v${previous.v} — ${previous.title}**`));
 
 const previewPath = path.join(__dirname, '..', 'docs', 'apercu-ticket-prive.html');
 const preview = fs.readFileSync(previewPath, 'utf8');

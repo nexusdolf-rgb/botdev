@@ -7,7 +7,7 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
 const ui = require('./ui');
 
-const VERSION = 360;
+const VERSION = 361;
 const DASHBOARD_URL = 'https://hoxera.is-a.dev';
 const SUPPORT_URL = 'https://discord.gg/BNCAVsyAvq';
 const AUTO_REVERT_MS = 2 * 60 * 1000;
@@ -15,6 +15,12 @@ const SELECT_ID = (botId) => `hx-upd:${botId}`;
 
 // Plus récent en premier. Menu Discord = 25 options max (accueil + 24 versions).
 const VERSIONS = [
+  {
+    v: 361, date: '03/10', title: 'Ticket avancé : boutons complets sous chaque bloc et aperçu fidèle',
+    new: ['Chaque bouton du **Ticket avancé** s’affiche désormais **sous** son bloc texte sur Discord pour rester 100 % lisible sur mobile sans troncature.'],
+    improved: ['L’aperçu en direct du dashboard reflète exactement le panneau Discord final (bannière, message, boutons complets, séparateurs discrets, menu et pied).'],
+    fixed: ['Suppression des pastilles couleur imposées (🔵/⚪/🟢/🔴) devant les descriptions et dans le menu du Ticket avancé.'],
+  },
   {
     v: 360, date: '09/10', title: 'Photos et décorations Discord dans l’espace fondateur',
     new: ['Les comptes liés affichent leur vraie photo de profil Discord et leur décoration d’avatar si elle existe.', 'La photo officielle d’Optimus Prime apparaît maintenant à côté du titre de la console fondateur.'],

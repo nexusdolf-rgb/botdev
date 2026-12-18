@@ -90,9 +90,9 @@ const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
   assert(css.includes('.admin-platform-page .admin-users-table tbody tr {') && css.includes('.admin-platform-page .admin-users-table tbody td:nth-child(5) {'), 'sur mobile, chaque compte devient une carte qui garde toutes ses actions visibles');
   assert(js.includes('data-unlink') && js.includes('data-ban') && js.includes('data-unban') && js.includes('data-delete'), 'les actions de gestion des comptes restent présentes');
   assert((index.match(/\?v=406i/g) || []).length === 10 && sw.includes("const CACHE = 'hoxera-v406i';"), 'les assets et le cache navigateur sont invalidés en v360');
-  assert.strictEqual(changelog.VERSION, 360, 'le journal de versions est en v360');
-  assert.strictEqual(changelog.VERSIONS[0].v, 360, 'v360 apparaît en tête du journal');
-  assert.strictEqual(changelog.VERSIONS[1].v, 359, 'v359 reste la version précédente');
+  assert(changelog.VERSION >= 360, 'le journal de versions est >= v360');
+  assert.strictEqual(changelog.VERSIONS[0].v, changelog.VERSION, 'la version courante apparaît en tête du journal');
+  assert(changelog.VERSIONS.some((entry) => entry.v === 360), 'v360 est conservée dans le journal');
 
   console.log('✅ v360 : API des comptes, avatars Discord, décoration, bot Optimus et versionnement vérifiés');
 })().catch((err) => {
