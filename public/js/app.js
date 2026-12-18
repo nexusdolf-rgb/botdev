@@ -1012,6 +1012,7 @@ App.renderAdminPage = async () => {
         </div>
         <div class="admin-head-actions">
           <span class="admin-access-badge"><span class="admin-access-dot"></span>Accès fondateur</span>
+          <button class="btn admin-refresh-btn" id="a-back-dash" type="button">← Tableau de bord</button>
           <button class="btn admin-refresh-btn" id="a-refresh"><span aria-hidden="true">↻</span>Actualiser</button>
         </div>
       </header>
@@ -1049,6 +1050,7 @@ App.renderAdminPage = async () => {
   ];
   const tabsEl = page.querySelector('#a-tabs');
   const bodyEl = page.querySelector('#a-body');
+  page.querySelector('#a-back-dash').onclick = () => App.router.go('/dashboard');
   page.querySelector('#a-refresh').onclick = () => renderBody();
 
   const renderTabs = () => {
@@ -1268,16 +1270,16 @@ App.renderAdminPage = async () => {
           const reste = u.ban_expires_at
             ? App.formatRemaining(new Date(u.ban_expires_at).getTime() - Date.now())
             : '';
-          statusCell = `<span class="chip" style="color:#ff8a8d;border-color:rgba(237,66,69,.45)">Banni</span>`
+          statusCell = `<span class="chip admin-chip-bad">Banni</span>`
             + `<small style="display:block;color:var(--text-dim);max-width:190px">${App.escapeHtml(u.ban_reason || 'Aucun motif')}</small>`
-            + `<small style="display:block;color:#ffb4a2;max-width:190px">${u.ban_expires_at
+            + `<small class="admin-ban-expiry" style="display:block;max-width:190px">${u.ban_expires_at
               ? `Jusqu’au ${App.escapeHtml(fin)} · reste ${App.escapeHtml(reste)}`
               : 'Bannissement permanent'}</small>`;
         } else if (u.banned) {
-          statusCell = `<span class="chip" style="color:#f0a05e;border-color:rgba(240,160,94,.45)">Bannissement terminé</span>`
+          statusCell = `<span class="chip admin-chip-warn">Bannissement terminé</span>`
             + `<small style="display:block;color:var(--text-dim);max-width:190px">${App.escapeHtml(u.ban_reason || 'Aucun motif')}</small>`;
         } else {
-          statusCell = `<span class="chip" style="color:#57F287;border-color:rgba(87,242,135,.4)">Actif</span>`;
+          statusCell = `<span class="chip admin-chip-good">Actif</span>`;
         }
         const actions = isCurrent
           ? `<span style="font-size:12px;color:var(--text-dim)">Compte protégé</span>`
@@ -1342,12 +1344,12 @@ App.renderAdminPage = async () => {
     if (!res.bots || !res.bots.length) {
       botsEl.innerHTML = `<div class="empty-state">Aucun bot enregistré.</div>`;
     } else {
-      botsEl.innerHTML = `<div style="overflow-x:auto"><table class="leaderboard-table"><thead><tr><th>Bot</th><th>État</th><th>Serveurs</th><th>Propriétaire</th><th>Actions</th></tr></thead><tbody></tbody></table></div>`;
+      botsEl.innerHTML = `<div class="admin-users-table-wrap"><table class="leaderboard-table admin-bots-table"><thead><tr><th>Bot</th><th>État</th><th>Serveurs</th><th>Propriétaire</th><th>Actions</th></tr></thead><tbody></tbody></table></div>`;
       const tb = botsEl.querySelector('tbody');
       res.bots.forEach((b) => {
         const statusCell = b.online
-          ? `<span class="chip" style="color:#57F287;border-color:rgba(87,242,135,.4)">En ligne</span>`
-          : `<span class="chip" style="color:#ff8a8d;border-color:rgba(237,66,69,.45)">Hors ligne</span>`;
+          ? `<span class="chip admin-chip-good">En ligne</span>`
+          : `<span class="chip admin-chip-bad">Hors ligne</span>`;
         const row = App.el(`<tr>
           <td><b>${App.escapeHtml(b.name || 'Sans nom')}</b>${b.bot_username ? `<small style="display:block;color:var(--text-dim)">${App.escapeHtml(b.bot_username)}</small>` : ''}</td>
           <td>${statusCell}</td>
@@ -1417,7 +1419,7 @@ App.renderAdminPage = async () => {
     if (!audit.length) {
       auditEl.innerHTML = `<div class="empty-state">Aucune action sensible enregistrée.</div>`;
     } else {
-      auditEl.innerHTML = `<div style="overflow-x:auto"><table class="leaderboard-table"><thead><tr><th>Date</th><th>Action</th><th>Par</th><th>Cible</th><th>Détail</th></tr></thead><tbody>${audit.slice(0, 50).map((entry) => `<tr><td>${App.escapeHtml(String(entry.created_at || '').slice(0, 16))}</td><td>${App.escapeHtml(actionLabels[entry.action] || entry.action)}</td><td>${App.escapeHtml(entry.actor || '')}</td><td>${App.escapeHtml(entry.target || '')}</td><td style="max-width:260px">${App.escapeHtml(entry.details || '')}</td></tr>`).join('')}</tbody></table></div>`;
+      auditEl.innerHTML = `<div class="admin-users-table-wrap"><table class="leaderboard-table admin-audit-table"><thead><tr><th>Date</th><th>Action</th><th>Par</th><th>Cible</th><th>Détail</th></tr></thead><tbody>${audit.slice(0, 50).map((entry) => `<tr><td>${App.escapeHtml(String(entry.created_at || '').replace('T', ' ').slice(0, 16))}</td><td>${App.escapeHtml(actionLabels[entry.action] || entry.action)}</td><td>${App.escapeHtml(entry.actor || '')}</td><td>${App.escapeHtml(entry.target || '')}</td><td style="max-width:260px">${App.escapeHtml(entry.details || '')}</td></tr>`).join('')}</tbody></table></div>`;
     }
     bodyEl.querySelector('#a-audit-filter').onchange = (e) => { App.ADMIN_AUDIT_FILTER = e.target.value; renderBody(); };
   };
@@ -1430,7 +1432,7 @@ App.renderAdminPage = async () => {
         <h3>Réglages plateforme</h3>
         <div class="card-sub">Ces réglages sont appliqués partout : liens de transcription, bannière du profil, sauvegardes.</div>
         <label class="dash-label">URL publique du site</label>
-        <input class="dash-input" id="a-public-url" placeholder="https://hoxera.onrender.com" value="${App.escapeHtml(cfg.public_url || '')}" style="max-width:420px" />
+        <input class="dash-input" id="a-public-url" placeholder="https://hoxera.is-a.dev" value="${App.escapeHtml(cfg.public_url || '')}" style="max-width:420px" />
         <div style="font-size:12px;color:var(--text-dim);margin-top:6px">Utilisée pour les liens de transcription envoyés en message privé. Laisse vide pour le défaut.</div>
         <label class="dash-label" style="margin-top:16px">Bannière du profil du bot (MP de fermeture des tickets)</label>
         <input class="dash-input" id="a-banner-url" placeholder="https://…" value="${App.escapeHtml(cfg.profile_banner_url || '')}" style="max-width:420px" />
@@ -1442,9 +1444,9 @@ App.renderAdminPage = async () => {
         <h3>Sauvegardes</h3>
         <div class="card-sub">La base de données est sauvegardée sur GitHub automatiquement (si configuré).</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <span class="chip" style="color:${cfg.backup_enabled ? '#57F287' : '#ff8a8d'};border-color:${cfg.backup_enabled ? 'rgba(87,242,135,.4)' : 'rgba(237,66,69,.45)'}">${cfg.backup_enabled ? 'Sauvegarde configurée' : 'Non configurée'}</span>
+          <span class="chip ${cfg.backup_enabled ? 'admin-chip-good' : 'admin-chip-bad'}">${cfg.backup_enabled ? 'Sauvegarde configurée' : 'Non configurée'}</span>
           ${cfg.backup_repo ? `<span class="chip">${App.escapeHtml(cfg.backup_repo)}</span>` : ''}
-          <span class="chip">Dernière : ${cfg.last_backup ? App.escapeHtml(String(cfg.last_backup).slice(0, 16)) : 'jamais'}</span>
+          <span class="chip">Dernière : ${cfg.last_backup ? App.escapeHtml(String(cfg.last_backup).replace('T', ' ').slice(0, 16)) : 'jamais'}</span>
         </div>
         <div style="margin-top:12px"><button class="btn btn-sm" id="a-backup">Sauvegarder maintenant</button></div>
       </div>`;

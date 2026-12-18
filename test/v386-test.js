@@ -114,7 +114,9 @@ console.log('— 2. Cache et économie de données —');
   // remplacés par un sprite Lucide inline de 44 tracés (+3,9 Ko gzip) et la
   // barre latérale est décrite une seule fois (-4,1 Ko gzip côté CSS).
   // Mesuré : 342,0 Ko. Le seuil passe à 346 Ko, même marge serrée.
-  check('…JS+CSS compressés sous 346 Ko (contre 1,26 Mo en clair)', etat.gzip <= 346, etat.gzip + ' Ko');
+  // v406k : correctifs accessibilité/contraste espace fondateur, cartes
+  // mobile Bots/Journal et bandeau mode clair (#/connect). Mesuré : ~347 Ko.
+  check('…JS+CSS compressés sous 348 Ko (contre 1,26 Mo en clair)', etat.gzip <= 348, etat.gzip + ' Ko');
 }
 
 // ---------- 3. Les images du site ne pèsent plus 3,3 Mo ----------

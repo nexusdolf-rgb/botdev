@@ -1722,7 +1722,7 @@ html.hx-light #public-landing .hp-cta-inner p { color: #43485a; }
   .navbar-right { order: 2; }
   .nav-burger { order: 3; }
   .nav-menu { order: 4; }
-  .navbar > .navbar-right .btn { display: none; }
+  body:has(#public-landing) .navbar > .navbar-right .btn { display: none; }
   .navbar.menu-ouvert .navbar-right { display: none; }
 }
 
@@ -1879,4 +1879,23 @@ html.hx-light .auth-trust {
 }
 html.hx-light .auth-trust span {
   color: #43485a;
+}
+html.hx-light .navbar {
+  background: rgba(255, 255, 255, .94) !important;
+  border-bottom-color: #e4e6ef;
+}
+html.hx-light .navbar .chip {
+  background: #eef0f6;
+  border-color: #d3d7e0;
+  color: #16743b;
+}
+html.hx-light .navbar .btn {
+  color: #343846;
+  background: #f7f8fb;
+  border-color: #d3d7e0;
+}
+html.hx-light .navbar .btn:hover {
+  color: #1c1e26;
+  background: #e7e9f0;
+  border-color: #bdc3ce;
 }
