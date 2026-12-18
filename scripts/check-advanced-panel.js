@@ -29,31 +29,37 @@ function containerComponents(payload) {
   return c && Array.isArray(c.components) ? c.components : [];
 }
 const isText = (x) => x && x.type === 10 && typeof x.content === 'string';
-const isSection = (x) => x && x.type === 9;
+const isActionRow = (x) => x && x.type === 1 && Array.isArray(x.components);
 const isNativeSep = (x) => x && x.type === 14;
 
 // ---- BOUTONS ----
-console.log('1) Mode BOUTONS — séparateur natif pleine largeur sous chaque bloc');
+console.log('1) Mode BOUTONS — bouton sous chaque bloc + séparateur natif pleine largeur');
 let comps = containerComponents(adv.buildPanelPayload({ ...base, mode: 'buttons' }));
-const sectionsIdx = [];
-comps.forEach((x, i) => { if (isSection(x)) sectionsIdx.push(i); });
-expect('3 sections de type présentes', sectionsIdx.length === 3);
+const buttonRowsIdx = [];
+comps.forEach((x, i) => {
+  if (isActionRow(x) && x.components.some((c) => c.type === 2)) buttonRowsIdx.push(i);
+});
+expect('3 lignes de bouton présentes (1 par type, sous le texte)', buttonRowsIdx.length === 3);
+expect('aucun SectionBuilder accessoire à droite (type 9)', !comps.some((x) => x && x.type === 9));
+buttonRowsIdx.forEach((rowIdx, i) => {
+  expect(`bloc texte juste au-dessus du bouton ${i + 1}`, isText(comps[rowIdx - 1]));
+});
 let nativeBetween = 0;
-for (let i = 0; i < sectionsIdx.length - 1; i++) {
-  const between = comps.slice(sectionsIdx[i] + 1, sectionsIdx[i + 1]);
+for (let i = 0; i < buttonRowsIdx.length - 1; i++) {
+  const between = comps.slice(buttonRowsIdx[i] + 1, buttonRowsIdx[i + 1] - 1);
   const hasSep = between.length === 1 && isNativeSep(between[0]);
   if (hasSep) nativeBetween++;
   expect(`séparateur natif entre bloc ${i + 1} et ${i + 2}`, hasSep);
 }
 expect('2 séparateurs natifs entre les 3 blocs', nativeBetween === 2);
-const trailingText = comps.slice(sectionsIdx[sectionsIdx.length - 1] + 1);
+expect('aucune pastille couleur forcée (🔵/⚪/🟢/🔴)', !comps.some((x) => isText(x) && /(?:🔵|⚪|🟢|🔴)/.test(x.content)));
 expect('plus aucun trait-texte court (20×━) dans le panneau', !comps.some((x) => isText(x) && /━{10,}/.test(x.content)));
 
 // ---- MENU ----
-console.log('\n2) Mode MENU — mêmes séparateurs natifs pleine largeur');
+console.log('\n2) Mode MENU — mêmes séparateurs natifs pleine largeur, sans pastille forcée');
 comps = containerComponents(adv.buildPanelPayload({ ...base, mode: 'menu' }));
 const typeTextsIdx = [];
-comps.forEach((x, i) => { if (isText(x) && /^\S+ 🎫|^\S+ ⚖️|^\S+ 📝/.test(x.content)) typeTextsIdx.push(i); });
+comps.forEach((x, i) => { if (isText(x) && /^🎫 \*\*|^⚖️ \*\*|^📝 \*\*/.test(x.content)) typeTextsIdx.push(i); });
 expect('3 blocs texte de types présents', typeTextsIdx.length === 3);
 let nativeMenu = 0;
 for (let i = 0; i < typeTextsIdx.length - 1; i++) {

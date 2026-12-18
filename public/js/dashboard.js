@@ -3393,19 +3393,49 @@ Dashboard.renderers.tickets = async (content, data) => {
   const updateAdvTypeCount = () => {
     if (advTypeCountEl) advTypeCountEl.textContent = `${advancedData.types.filter((type) => type.label.trim()).length}/25`;
   };
-  const advColorToStyle = { '1': '#5865F2', '2': '#4E5058', '3': '#3BA55D', '4': '#ED4245' };
+  const advColorToStyle = { '1': '#5865F2', '2': '#4E5058', '3': '#248046', '4': '#DA373C' };
   const advRenderPreview = () => {
     const mode = c3.querySelector('#adv-mode').value;
     const imageUrl = c3.querySelector('#adv-image').value.trim();
-    const imagePreview = /^https:\/\//i.test(imageUrl) ? `<img src="${App.escapeHtml(imageUrl)}" alt="" style="display:block;width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin-bottom:12px" />` : '';
+    const imageOk = /^https:\/\//i.test(imageUrl) || /^\/icons\/[a-zA-Z0-9._-]+$/i.test(imageUrl);
+    const imagePreview = imageOk ? `<img src="${App.escapeHtml(imageUrl)}" alt="" style="display:block;width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin-bottom:12px" />` : '';
+    const titleText = c3.querySelector('#adv-name').value.trim() || 'Créer un ticket';
+    const rawMsg = c3.querySelector('#adv-message').value.trim() || 'Choisissez le type de ticket qui correspond à votre demande :';
+    const msgParts = rawMsg.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    const introHtml = msgParts.map((part, idx) =>
+      `${idx > 0 ? '<div style="height:1px;background:rgba(255,255,255,.1);margin:10px 0"></div>' : ''}<div style="color:#DBDEE1;font-size:13px;white-space:pre-wrap;line-height:1.45">${App.escapeHtml(part)}</div>`
+    ).join('');
+    const placeholder = c3.querySelector('#adv-placeholder').value.trim() || '🗂️ Choisissez un type de ticket…';
+    const footerText = c3.querySelector('#adv-footer').value.trim();
     const validTypes = advancedData.types.filter((x) => x.label.trim());
-    const questionBadge = (x) => (x.questions && x.questions.length)
-      ? `<span style="display:inline-block;margin-left:6px;font-size:11px;background:rgba(88,101,242,.2);color:#AAB1FF;padding:1px 6px;border-radius:8px">${x.questions.length}</span>`
+    const typeDesc = (x) => x.description.trim() || `Ouvrir un ticket « ${x.label.trim()} » en privé.`;
+    const questionHint = (x) => (x.questions && x.questions.length)
+      ? ` <span style="color:#949BA4">· ❓ ${App.pluriel(x.questions.length, 'question', 'questions')}</span>`
       : '';
-    const body = mode === 'menu'
-      ? `<div style="border:1px solid #1E1F22;border-radius:8px;padding:10px 12px;color:#A8ABAF">Choisissez un type…<div style="margin-top:8px">${validTypes.map((x) => `<div style="padding:6px 8px;border-top:1px solid #3f4147"><span style="color:${x.color}">●</span> ${App.escapeHtml(x.emoji || '')} <b style="color:#DBDEE1">${App.escapeHtml(x.label)}</b>${questionBadge(x)}<small style="display:block;margin-left:22px;color:#949BA4">${App.escapeHtml(x.description || 'Ouvrir un ticket en privé.')}</small></div>`).join('')}</div></div>`
-      : `<div style="display:flex;flex-direction:column;gap:8px">${validTypes.map((x) => `<div style="padding:9px 10px;border-left:4px solid ${App.texte(x.color)};border-top:1px solid #3f4147"><b style="display:block;color:#DBDEE1">${App.escapeHtml(x.emoji || '')} ${App.escapeHtml(x.label)}${questionBadge(x)}</b><small style="display:block;color:#949BA4;margin:3px 0 7px">${App.escapeHtml(x.description || 'Ouvrir un ticket en privé.')}</small><span style="display:inline-flex;background:${advColorToStyle[x.button_style] || '#5865F2'};color:#fff;font-weight:700;padding:6px 10px;border-radius:4px">${App.escapeHtml(x.emoji || '')} ${App.escapeHtml(x.button_label || ('Envoyer un ticket ' + x.label.toLowerCase()))}</span></div>`).join('') || '<span style="color:var(--d-dim)">Ajoutez un type pour voir l’aperçu.</span>'}</div>`;
-    c3.querySelector('#adv-preview').innerHTML = `<div class="adv-preview-title">👀 Aperçu Discord <span>Mis à jour en direct</span></div><div class="adv-discord-preview">${imagePreview}<div class="adv-discord-title">🎨 ${App.escapeHtml(c3.querySelector('#adv-name').value || 'Créer un ticket')}</div>${body}</div>`;
+    const sepHtml = '<div style="height:1px;background:rgba(255,255,255,.1);margin:10px 0"></div>';
+
+    let body = '<span style="color:var(--d-dim)">Ajoutez un type pour voir l’aperçu.</span>';
+    if (validTypes.length) {
+      if (mode === 'menu') {
+        const blocksHtml = validTypes.map((x, idx) =>
+          `${idx > 0 ? sepHtml : ''}<div><div style="color:#F2F3F5;font-weight:700;font-size:13.5px">${App.escapeHtml(x.emoji || '🎫')} ${App.escapeHtml(x.label)}</div><div style="color:#B5BAC1;font-size:12.5px;margin-top:3px;line-height:1.4">${App.escapeHtml(typeDesc(x))}${questionHint(x)}</div></div>`
+        ).join('');
+        const optsHtml = validTypes.map((x, idx) =>
+          `<div style="padding:7px 10px;${idx > 0 ? 'border-top:1px solid rgba(255,255,255,.06)' : ''}"><b style="display:block;color:#F2F3F5;font-size:12.5px">${App.escapeHtml(x.emoji || '')} ${App.escapeHtml(x.label)}</b><small style="color:#949BA4">${App.escapeHtml(typeDesc(x))}</small></div>`
+        ).join('');
+        body = `${blocksHtml}<div style="margin-top:11px;background:#1E1F22;border:1px solid #3F4147;border-radius:6px;padding:8px 11px;color:#949BA4;font-size:12.5px;display:flex;justify-content:space-between;align-items:center"><span>${App.escapeHtml(placeholder)}</span><span>▾</span></div><div style="margin-top:6px;background:#232428;border:1px solid #3F4147;border-radius:6px;overflow:hidden">${optsHtml}</div>`;
+      } else {
+        body = validTypes.map((x, idx) => {
+          const btnLabel = x.button_label.trim() || `Envoyer un ticket ${x.label.trim().toLowerCase()}`;
+          const btnBg = advColorToStyle[x.button_style] || '#5865F2';
+          return `${idx > 0 ? sepHtml : ''}<div><div style="color:#F2F3F5;font-weight:700;font-size:14px">${App.escapeHtml(x.emoji || '🎫')} ${App.escapeHtml(x.label)}</div><div style="color:#B5BAC1;font-size:12.5px;margin:3px 0 8px;line-height:1.4">${App.escapeHtml(typeDesc(x))}${questionHint(x)}</div><span style="display:inline-flex;align-items:center;gap:6px;background:${App.texte(btnBg)};color:#fff;font-weight:600;font-size:13px;padding:6px 12px;border-radius:4px">${App.escapeHtml(x.emoji ? `${x.emoji} ` : '')}${App.escapeHtml(btnLabel)}</span></div>`;
+        }).join('');
+      }
+    }
+    const footerHtml = footerText
+      ? `${sepHtml}<div style="font-size:11.5px;color:#949BA4">${App.escapeHtml(footerText)}</div>`
+      : '';
+    c3.querySelector('#adv-preview').innerHTML = App.assainir(`<div class="adv-preview-title">👀 Aperçu Discord <span>Mis à jour en direct</span></div><div class="adv-discord-preview">${imagePreview}<div class="adv-discord-title">${App.escapeHtml(titleText)}</div>${introHtml}${sepHtml}${body}${footerHtml}</div>`);
   };
   const advRenderTypes = () => {
     advTypesEl.innerHTML = '';
@@ -3503,6 +3533,7 @@ Dashboard.renderers.tickets = async (content, data) => {
         if (type.questions.length >= 5) return App.toast('Maximum 5 questions par type.', 'error');
         type.questions.push({ text: '', max: 500 });
         renderTypeQuestions();
+        advRenderPreview();
       };
       row.querySelector('[data-del]').onclick = () => { advancedData.types.splice(index, 1); advRenderTypes(); advRenderPreview(); };
       advTypesEl.appendChild(row);
@@ -3512,6 +3543,9 @@ Dashboard.renderers.tickets = async (content, data) => {
   advRenderPreview();
   c3.querySelector('#adv-name').oninput = advRenderPreview;
   c3.querySelector('#adv-image').oninput = advRenderPreview;
+  c3.querySelector('#adv-message').oninput = advRenderPreview;
+  c3.querySelector('#adv-placeholder').oninput = advRenderPreview;
+  c3.querySelector('#adv-footer').oninput = advRenderPreview;
   c3.querySelector('#adv-mode').onchange = advRenderPreview;
   c3.querySelector('#adv-add-type').onclick = () => {
     if (advancedData.types.length >= 25) return App.toast('Discord limite ce panneau à 25 types.', 'error');

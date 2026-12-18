@@ -94,10 +94,6 @@ function typeById(config, typeId) {
   return config && config.types ? config.types.find((t) => t.id === String(typeId)) : null;
 }
 
-function colorSymbol(type) {
-  return COLOR_SYMBOLS[type.button_style] || '🔵';
-}
-
 function descriptionFor(type) {
   return type.description || `Ouvrir un ticket « ${type.label} » en privé.`;
 }
@@ -111,11 +107,10 @@ function buildPanelPayload(config) {
   if (!cfg.id) throw new Error('Le panneau personnalisé n\'est pas encore enregistré.');
   if (!cfg.types.length) throw new Error('Ajoutez au moins un type de ticket personnalisé.');
 
-  // Components V2 permet de placer chaque bouton à droite de son type,
-  // comme dans le modèle visuel fourni : description puis bouton, verticalement.
-  // v308/v309 (demande du fondateur) — AUCUNE ligne verticale colorée sur les
-  // panneaux du système de tickets : le conteneur garde sa bordure neutre.
-  // Les boutons, eux, ne changent pas.
+  // Bouton placé sous chaque type (ActionRow) pour éviter toute troncature
+  // sur mobile, et sans pastille couleur forcée ni bordure verticale colorée.
+  // v308/v309 — AUCUNE ligne verticale colorée sur les panneaux du système de
+  // tickets : le conteneur garde sa bordure neutre. Les boutons gardent leur style.
   const container = new ContainerBuilder();
   if (cfg.image_url) {
     container.addMediaGalleryComponents(
@@ -128,27 +123,53 @@ function buildPanelPayload(config) {
   // par un séparateur natif PLEINE LARGEUR (v220) — pas un trait de texte qui
   // ne va pas jusqu'au bord du panneau.
   // cfg.message est déjà borné à 1900 caractères (normalizeConfig).
-  ui.paragraphs(cfg.message || 'Choisissez le type de ticket qui correspond à votre demande :')
-    .forEach((part, index, all) => {
+  const introParts = ui.paragraphs(cfg.message || 'Choisissez le type de ticket qui correspond à votre demande :');
+  const footerAdded = Boolean(String(cfg.footer_text || '').trim());
+  const baseFixed = 1 + (cfg.image_url ? 2 : 0) + 1 + (footerAdded ? 2 : 0);
+  const minButtonsNeeded = cfg.mode === 'buttons'
+    ? (1 + Math.ceil(cfg.types.length / 5) + cfg.types.length)
+    : 3;
+  const splitIntro = (baseFixed + introParts.length * 2 + minButtonsNeeded) <= 40;
+  if (splitIntro) {
+    introParts.forEach((part, index, all) => {
       container.addTextDisplayComponents(new TextDisplayBuilder().setContent(part));
       if (index < all.length - 1) container.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
     });
+  } else {
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(introParts.join('\n\n').slice(0, 1900)));
+  }
   container.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+
+  const usedComponents = baseFixed + (splitIntro ? introParts.length * 2 : 2);
+  const budget = Math.max(0, 40 - usedComponents);
 
   if (cfg.mode === 'menu') {
     // En mode menu, les descriptions restent visibles dans le panneau et le
     // sélecteur unique se trouve à la fin du conteneur. Chaque type est un
     // bloc affiché l'un sous l'autre, séparé par le séparateur natif PLEINE
-    // LARGEUR (v220) — même grammaire que le mode boutons et que le reste du
-    // panneau : les lignes vont jusqu'au bord, pas un trait de texte court.
-    const typeDisplay = (type) =>
-      `${colorSymbol(type)} ${type.emoji || '🎫'} **${type.label}**\n${descriptionFor(type)}`;
-    cfg.types.forEach((type, index) => {
-      container.addTextDisplayComponents(new TextDisplayBuilder().setContent(typeDisplay(type)));
-      if (index < cfg.types.length - 1) {
-        container.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
-      }
-    });
+    // LARGEUR (v220) — sans pastille forcée devant la description.
+    const typeDisplay = (type) => {
+      const qCount = type.questions ? type.questions.length : 0;
+      const qHint = qCount ? ` · ❓ ${qCount} ${qCount > 1 ? 'questions' : 'question'}` : '';
+      return `${type.emoji || '🎫'} **${type.label}**\n${descriptionFor(type)}${qHint}`;
+    };
+    const count = cfg.types.length;
+    if ((count * 2 + 1) <= budget) {
+      cfg.types.forEach((type, index) => {
+        container.addTextDisplayComponents(new TextDisplayBuilder().setContent(typeDisplay(type)));
+        if (index < count - 1) {
+          container.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+        }
+      });
+    } else if ((count + 2) <= budget) {
+      cfg.types.forEach((type) => {
+        container.addTextDisplayComponents(new TextDisplayBuilder().setContent(typeDisplay(type)));
+      });
+    } else {
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(cfg.types.map(typeDisplay).join('\n\n').slice(0, 3900))
+      );
+    }
     const select = new StringSelectMenuBuilder()
       .setCustomId(`hx2-menu:${cfg.bot_id}:${cfg.id}`)
       .setPlaceholder((String(cfg.menu_placeholder || '').trim() || '🗂️ Choisissez un type de ticket…').slice(0, 100))
@@ -156,7 +177,7 @@ function buildPanelPayload(config) {
       .setMaxValues(1);
     for (const type of cfg.types) {
       const option = new StringSelectMenuOptionBuilder()
-        .setLabel(`${colorSymbol(type)} ${type.label}`.slice(0, 100))
+        .setLabel(`${type.label}`.slice(0, 100))
         .setDescription(descriptionFor(type).slice(0, 100))
         .setValue(type.id);
       const panels = require('./panels');
@@ -166,32 +187,65 @@ function buildPanelPayload(config) {
     }
     container.addActionRowComponents(new ActionRowBuilder().addComponents(select));
   } else {
-    // Mode boutons : un bloc par type (texte + bouton à droite). Chaque bloc
-    // est séparé du suivant par le long trait discret (v220) — on retrouve la
-    // même grammaire que dans les embeds : les types s'empilent proprement.
-    cfg.types.forEach((type, index) => {
+    // Mode boutons : chaque type a son texte puis son bouton EN DESSOUS dans
+    // une ActionRow dédiée — le libellé complet reste lisible sur mobile
+    // sans troncature, fidèlement à l'aperçu du dashboard.
+    const panels = require('./panels');
+    const makeButton = (type) => {
       const button = new ButtonBuilder()
         .setCustomId(`hx2-btn:${cfg.bot_id}:${cfg.id}:${type.id}`)
         .setLabel(buttonLabelFor(type).slice(0, 80))
         .setStyle(BUTTON_STYLES[type.button_style] || ButtonStyle.Primary);
-      const panels = require('./panels');
       const emoji = panels.safeEmoji(type.emoji);
       if (emoji) button.setEmoji(emoji);
-      const questionHint = type.questions && type.questions.length ? ` · ❓ ${type.questions.length} question(s)` : '';
-      const section = new SectionBuilder()
-        .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-          `### ${type.emoji || '🎫'} ${type.label}\n${colorSymbol(type)} ${descriptionFor(type)}${questionHint}`
-        ))
-        .setButtonAccessory(button);
-      container.addSectionComponents(section);
-      // Séparateur natif PLEINE LARGEUR EN DESSOUS du bloc bouton (v220) —
-      // jamais après le dernier : le séparateur natif + le pied du panneau
-      // ferment déjà le panneau. Les lignes vont jusqu'au fond du panneau,
-      // comme les séparateurs déjà présents (titre/message et pied).
-      if (index < cfg.types.length - 1) {
-        container.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+      return button;
+    };
+    const typeText = (type) => {
+      const qCount = type.questions ? type.questions.length : 0;
+      const questionHint = qCount ? ` · ❓ ${qCount} ${qCount > 1 ? 'questions' : 'question'}` : '';
+      return `### ${type.emoji || '🎫'} ${type.label}\n${descriptionFor(type)}${questionHint}`;
+    };
+    const count = cfg.types.length;
+    const chunkRows = Math.ceil(count / 5);
+
+    if ((count * 4 - 1) <= budget) {
+      cfg.types.forEach((type, index) => {
+        container
+          .addTextDisplayComponents(new TextDisplayBuilder().setContent(typeText(type)))
+          .addActionRowComponents(new ActionRowBuilder().addComponents(makeButton(type)));
+        if (index < count - 1) {
+          container.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+        }
+      });
+    } else if ((count * 3) <= budget) {
+      cfg.types.forEach((type) => {
+        container
+          .addTextDisplayComponents(new TextDisplayBuilder().setContent(typeText(type)))
+          .addActionRowComponents(new ActionRowBuilder().addComponents(makeButton(type)));
+      });
+    } else if ((chunkRows * 2 + count) <= budget) {
+      for (let i = 0; i < count; i += 5) {
+        const chunk = cfg.types.slice(i, i + 5);
+        container.addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(chunk.map(typeText).join('\n\n').slice(0, 3900))
+        );
+        container.addActionRowComponents(
+          new ActionRowBuilder().addComponents(...chunk.map(makeButton))
+        );
       }
-    });
+    } else {
+      // Grand nombre de types + longs paragraphes : un bloc récapitulatif puis
+      // les boutons regroupés par 5 pour respecter strictement la limite de 40.
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(cfg.types.map(typeText).join('\n\n').slice(0, 3900))
+      );
+      for (let i = 0; i < count; i += 5) {
+        const chunk = cfg.types.slice(i, i + 5);
+        container.addActionRowComponents(
+          new ActionRowBuilder().addComponents(...chunk.map(makeButton))
+        );
+      }
+    }
   }
   // v312 — plus de signature par défaut. Un pied n'est ajouté que si
   // l'admin a saisi un texte personnalisé (footer_text).
