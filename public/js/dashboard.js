@@ -8127,6 +8127,7 @@ Dashboard.renderers.botsettings = async (content) => {
     <input class="dash-input" id="b-prefix" maxlength="5" value="${App.escapeHtml(bot.prefix)}" style="max-width:200px" />
     <label class="dash-label">Statut affiché</label>
     <input class="dash-input" id="b-status" value="${App.escapeHtml(bot.status_text)}" style="max-width:300px" />
+    <div style="font-size:12px;color:var(--d-dim);margin-top:6px">Par défaut (HOXERA ou vide) : rotation automatique hoxera.is-a.dev → X serveurs protégés → X personnes protégées.</div>
     <div style="margin-top:14px"><button class="dash-save-action dash-btn dash-btn-primary" id="b-save">Enregistrer</button></div>`;
   c.querySelector('#b-save').onclick = async () => {
     try {

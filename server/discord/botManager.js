@@ -401,6 +401,7 @@ async function guardInteraction(botId, entry, i, timeoutMs = 15000) {
 async function logoutBot(botId) {
   const entry = clients.get(botId);
   if (!entry) return;
+  if (entry.presenceTimer) { clearInterval(entry.presenceTimer); entry.presenceTimer = null; }
   try { entry.client.destroy(); } catch {}
   clients.delete(botId);
   // v249 — purger les sessions vocales de ce bot : le client est détruit, ses
@@ -415,6 +416,7 @@ async function logoutBot(botId) {
 async function reconnectBot(botId) {
   const existing = clients.get(botId);
   if (existing) {
+    if (existing.presenceTimer) { clearInterval(existing.presenceTimer); existing.presenceTimer = null; }
     try { existing.client.destroy(); } catch {}
     clients.delete(botId);
     try { require('./xp').oublierBot(botId); } catch {}   // v249
@@ -427,6 +429,7 @@ async function reconnectBot(botId) {
 // marquer les bots désactivés, pour qu'ils se reconnectent au prochain démarrage.
 async function stopAll() {
   for (const [id, entry] of clients) {
+    if (entry.presenceTimer) { clearInterval(entry.presenceTimer); entry.presenceTimer = null; }
     try { entry.client.destroy(); } catch {}
     clients.delete(id);
     try { require('./xp').oublierBot(id); } catch {}   // v249
@@ -722,6 +725,7 @@ function attachListeners(botId, entry) {
     // v396 — le bot revient sur un serveur qu'il avait quitté : le compte
     // à rebours d'effacement est annulé.
     try { require('../conservation').oublieDepart(guild.id); } catch {}
+    try { const rec = store.bots.get(botId); if (rec) applyPresence(rec, { keepIndex: true }); } catch {}
   });
 
   // v396 — le bot quitte un serveur : on note la date. Ses données sont
@@ -730,6 +734,7 @@ function attachListeners(botId, entry) {
   // d'une réinvitation, et le serveur garde la main.
   client.on('guildDelete', (guild) => {
     try { require('../conservation').noteDepartServeur(botId, guild.id); } catch (e) { console.error('[Hoxera] départ serveur :', e.message); }
+    try { const rec = store.bots.get(botId); if (rec) applyPresence(rec, { keepIndex: true }); } catch {}
   });
 
   client.on('error', (err) => {
@@ -771,17 +776,76 @@ function attachListeners(botId, entry) {
   }
 }
 
-function applyPresence(record) {
+const PRESENCE_ROTATE_MS = 15000;
+
+function formatPresenceCount(n) {
+  return Number(n || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
+}
+
+function presenceFrames(client, rawText) {
+  let servers = 0;
+  let members = 0;
+  try {
+    const cache = client && client.guilds && client.guilds.cache;
+    if (cache && typeof cache.values === 'function') {
+      for (const g of cache.values()) {
+        servers += 1;
+        members += Number(g && g.memberCount) || 0;
+      }
+    }
+  } catch {}
+  const srvTxt = servers === 1 ? '1 serveur' : `${formatPresenceCount(servers)} serveurs`;
+  const mbrTxt = members === 1 ? '1 personne' : `${formatPresenceCount(members)} personnes`;
+  const srvProt = servers === 1 ? '1 serveur protégé' : `${formatPresenceCount(servers)} serveurs protégés`;
+  const mbrProt = members === 1 ? '1 personne protégée' : `${formatPresenceCount(members)} personnes protégées`;
+  const txt = String(rawText || '').trim();
+  const useDefaultLoop = !txt || txt.toUpperCase() === 'HOXERA' || txt.toLowerCase() === 'hoxera.is-a.dev' || txt.toLowerCase() === 'auto';
+  if (useDefaultLoop) {
+    return ['hoxera.is-a.dev', srvProt, mbrProt];
+  }
+  const replaceTokens = (s) => s
+    .replace(/\{servers\}/gi, srvTxt)
+    .replace(/\{serveurs\}/gi, srvTxt)
+    .replace(/\{members\}/gi, mbrTxt)
+    .replace(/\{personnes\}/gi, mbrTxt)
+    .slice(0, 128);
+  const parts = txt.split('|').map((p) => replaceTokens(p.trim())).filter(Boolean);
+  return parts.length ? parts : [replaceTokens(txt)];
+}
+
+function applyPresence(record, opts = {}) {
+  if (!record) return;
   const entry = clients.get(record.id);
   if (!entry) return;
   const { client } = entry;
-  try {
-    client.user.setPresence({
-      status: record.status_type || 'online',
-      activities: record.status_text ? [{ name: record.status_text, type: 3 }] : [],
-    });
-  } catch (e) {
-    console.error('[BotDev] presence error:', e.message);
+  if (entry.presenceTimer) {
+    clearInterval(entry.presenceTimer);
+    entry.presenceTimer = null;
+  }
+  if (!opts.keepIndex) entry.presenceIndex = 0;
+
+  const pushFrame = (advance) => {
+    try {
+      if (!client || !client.user) return;
+      const latest = (store.bots && store.bots.get && store.bots.get(record.id)) || record;
+      const frames = presenceFrames(client, latest.status_text);
+      if (advance) entry.presenceIndex = ((entry.presenceIndex || 0) + 1) % frames.length;
+      else entry.presenceIndex = (entry.presenceIndex || 0) % frames.length;
+      const label = frames[entry.presenceIndex];
+      client.user.setPresence({
+        status: latest.status_type || 'online',
+        activities: label ? [{ name: label, type: 3 }] : [],
+      });
+    } catch (e) {
+      console.error('[BotDev] presence error:', e.message);
+    }
+  };
+
+  pushFrame(false);
+  const initialFrames = presenceFrames(client, record.status_text);
+  if (initialFrames.length > 1) {
+    entry.presenceTimer = setInterval(() => pushFrame(true), PRESENCE_ROTATE_MS);
+    if (entry.presenceTimer && typeof entry.presenceTimer.unref === 'function') entry.presenceTimer.unref();
   }
 }
 
@@ -1082,4 +1146,4 @@ function platformStats() {
   return { onlineBots, servers, members };
 }
 
-module.exports = { clients, getClient, isOnline, getGuildPerms, loginBot, reconnectBot, logoutBot, stopAll, syncSlashCommands, syncGlobalCommands, globalSyncDecision, desiredCommandPayloads, commandsSyncState, commandShape, sameCommandShape, describeCommandShape, gatewayPauseMs, applyPresence, applyBotAbout, aboutText, publicBotInfo, platformStats, guardInteraction, wrapInteractionAudit };
+module.exports = { clients, getClient, isOnline, getGuildPerms, loginBot, reconnectBot, logoutBot, stopAll, syncSlashCommands, syncGlobalCommands, globalSyncDecision, desiredCommandPayloads, commandsSyncState, commandShape, sameCommandShape, describeCommandShape, gatewayPauseMs, applyPresence, presenceFrames, PRESENCE_ROTATE_MS, applyBotAbout, aboutText, publicBotInfo, platformStats, guardInteraction, wrapInteractionAudit };
