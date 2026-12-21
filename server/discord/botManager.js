@@ -776,7 +776,7 @@ function attachListeners(botId, entry) {
   }
 }
 
-const PRESENCE_ROTATE_MS = 15000;
+const PRESENCE_ROTATE_MS = 3000;
 
 function formatPresenceCount(n) {
   return Number(n || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
@@ -799,18 +799,21 @@ function presenceFrames(client, rawText) {
   const srvProt = servers === 1 ? '1 serveur protégé' : `${formatPresenceCount(servers)} serveurs protégés`;
   const mbrProt = members === 1 ? '1 personne protégée' : `${formatPresenceCount(members)} personnes protégées`;
   const txt = String(rawText || '').trim();
-  const useDefaultLoop = !txt || txt.toUpperCase() === 'HOXERA' || txt.toLowerCase() === 'hoxera.is-a.dev' || txt.toLowerCase() === 'auto';
-  if (useDefaultLoop) {
-    return ['hoxera.is-a.dev', srvProt, mbrProt];
-  }
   const replaceTokens = (s) => s
     .replace(/\{servers\}/gi, srvTxt)
     .replace(/\{serveurs\}/gi, srvTxt)
     .replace(/\{members\}/gi, mbrTxt)
     .replace(/\{personnes\}/gi, mbrTxt)
     .slice(0, 128);
+  if (/^static:/i.test(txt)) {
+    const fixed = replaceTokens(txt.replace(/^static:/i, '').trim());
+    return fixed ? [fixed] : ['hoxera.is-a.dev', srvProt, mbrProt];
+  }
+  if (!txt || (!txt.includes('|') && !/\{(servers|serveurs|members|personnes)\}/i.test(txt))) {
+    return ['hoxera.is-a.dev', srvProt, mbrProt];
+  }
   const parts = txt.split('|').map((p) => replaceTokens(p.trim())).filter(Boolean);
-  return parts.length ? parts : [replaceTokens(txt)];
+  return parts.length ? parts : ['hoxera.is-a.dev', srvProt, mbrProt];
 }
 
 function applyPresence(record, opts = {}) {
@@ -844,6 +847,9 @@ function applyPresence(record, opts = {}) {
   pushFrame(false);
   const initialFrames = presenceFrames(client, record.status_text);
   if (initialFrames.length > 1) {
+    if (!opts.keepIndex) {
+      console.log(`[BotDev] 🔁 bot ${record.id} : rotation présence active (${initialFrames.length} trames / ${PRESENCE_ROTATE_MS / 1000}s)`);
+    }
     entry.presenceTimer = setInterval(() => pushFrame(true), PRESENCE_ROTATE_MS);
     if (entry.presenceTimer && typeof entry.presenceTimer.unref === 'function') entry.presenceTimer.unref();
   }

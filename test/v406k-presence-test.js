@@ -47,6 +47,7 @@ const origClearInterval = global.clearInterval;
 let capturedCb = null;
 let clearedCount = 0;
 global.setInterval = (fn, ms) => {
+  assert.strictEqual(ms, 3000);
   assert.strictEqual(ms, botManager.PRESENCE_ROTATE_MS);
   capturedCb = fn;
   return { unref() {} };
@@ -75,10 +76,18 @@ try {
   assert.strictEqual(seen[4].activities[0].name, '3 serveurs protégés');
   console.log('✅ boucle infinie + incrémentation automatique dès ajout d’un serveur');
 
-  // 4) Texte personnalisé avec variables et séparateur |
+  // 4) Ancien texte fixe en base → déclenche quand même la boucle par défaut
+  assert.deepStrictEqual(botManager.presenceFrames(fakeClient, 'Optimus Prime'), [
+    'hoxera.is-a.dev',
+    '3 serveurs protégés',
+    '1 750 personnes protégées',
+  ]);
+
+  // 5) Texte personnalisé avec variables, séparateur | et static:
   const custom = botManager.presenceFrames(fakeClient, 'Site web | {servers} protégés | {members} aidées');
   assert.deepStrictEqual(custom, ['Site web', '3 serveurs protégés', '1 750 personnes aidées']);
-  console.log('✅ variables {servers} / {members} et séparateur | pris en charge');
+  assert.deepStrictEqual(botManager.presenceFrames(fakeClient, 'static:En maintenance'), ['En maintenance']);
+  console.log('✅ boucle garantie même sur ancien texte DB + variables / static:');
 
   // 5) Nettoyage du minuteur à l’arrêt complet
   botManager.stopAll();
