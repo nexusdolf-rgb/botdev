@@ -437,6 +437,10 @@ async function main() {
       // 5 min du login la fera échouer proprement si besoin.
       const inflight = botManager.clients.get(id);
       if (inflight && !inflight.client.isReady() && Date.now() - (inflight.startedAt || 0) < 360000) continue;
+      // 🧊 Si Discord a imposé une pause (ex. HTTP 429 Retry-After), on
+      // respecte la fenêtre en silence sans incrémenter ni marteler l'API.
+      const gwCooldown = typeof botManager.getGatewayCooldown === 'function' ? botManager.getGatewayCooldown() : null;
+      if (gwCooldown) continue;
       const t = retryTracker.get(id) || { last: 0, fails: 0 };
       const delay = Math.min(60000 * Math.pow(2, t.fails), 10 * 60000);
       if (Date.now() - t.last < delay) continue;
@@ -445,6 +449,7 @@ async function main() {
       botManager.reconnectBot(id)
         .then(() => { retryTracker.delete(id); console.log(`[watchdog] bot ${id} reconnecté`); })
         .catch((e) => {
+          if (String(e && e.message || '').includes('pause anti-refroidissement')) return;
           t.fails = Math.min(t.fails + 1, 4);
           const next = Math.round(Math.min(60000 * Math.pow(2, t.fails), 600000) / 60000);
           console.log(`[watchdog] bot ${id} (échec n°${t.fails}, prochain essai dans ~${next} min) : ${e.message}`);

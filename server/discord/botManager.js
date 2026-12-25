@@ -5,6 +5,7 @@ const { Client, GatewayIntentBits, Partials, PermissionsBitField } = require('di
 const store = require('../db');
 const imgproxy = require('../imgproxy');
 const { inviteUrl } = require('./invite');
+const startupQueue = require('./startupQueue');
 
 const INTENTS = [
   GatewayIntentBits.Guilds,
@@ -110,23 +111,34 @@ function readGwState() {
   try { return JSON.parse(store.settings.get(GW_KEY) || '{}') || {}; } catch { return {}; }
 }
 
+function getGatewayCooldown() {
+  const gw = readGwState();
+  if (!gw.until || Date.now() >= gw.until) return null;
+  return gw;
+}
+
 async function connect(botId, record, intents, degradedHint) {
   // 🧊 Pause en cours ? On refuse poliment (le chien de garde réessaiera).
   // Une pause héritée d'un ancien barème plus sévère est raccourcie au
-  // plafond actuel (20 min) pour ne jamais attendre plus que nécessaire.
+  // plafond actuel (20 min pour passerelle, 45 min max si Discord a donné un
+  // Retry-After HTTP 429 explicite) pour ne jamais marteler l'IP inutilement.
   const gw = readGwState();
   if (gw.until) {
-    const maxUntil = Date.now() + 20 * 60000;
+    const capMs = gw.reason === 'rate-limit' ? startupQueue.MAX_COOLDOWN_MS : 20 * 60000;
+    const maxUntil = Date.now() + capMs;
     if (gw.until > maxUntil) {
       gw.until = maxUntil;
       try { store.settings.set(GW_KEY, JSON.stringify(gw)); } catch {}
     }
     if (Date.now() < gw.until) {
-      throw new Error(`pause anti-refroidissement — reprise dans ~${Math.ceil((gw.until - Date.now()) / 60000)} min (${gw.count} échecs passerelle consécutifs)`);
+      const waitMin = Math.ceil((gw.until - Date.now()) / 60000);
+      const label = gw.reason === 'rate-limit' ? 'limite IP Discord 429' : `${gw.count || 0} échecs passerelle consécutifs`;
+      throw new Error(`pause anti-refroidissement — reprise dans ~${waitMin} min (${label})`);
     }
   }
 
-  const client = new Client({
+  const restProxy = startupQueue.resolveRestProxy();
+  const clientOpts = {
     intents,
     // Partials : Message/Reaction pour le starboard sur d'anciens messages,
     // GuildMember/User pour que guildMemberRemove arrive MÊME si le membre
@@ -134,7 +146,12 @@ async function connect(botId, record, intents, degradedHint) {
     // jetés par discord.js → messages d'au revoir jamais envoyés).
     partials: [Partials.Channel, Partials.Message, Partials.Reaction, Partials.GuildMember, Partials.User],
     presence: { status: record.status_type || 'online' },
-  });
+  };
+  if (restProxy) {
+    clientOpts.rest = { api: restProxy };
+    console.log(`[BotDev] 🌐 bot ${botId} : proxy REST Discord configuré`);
+  }
+  const client = new Client(clientOpts);
 
   const entry = { client, record };
   entry.startedAt = Date.now();
@@ -162,12 +179,12 @@ async function connect(botId, record, intents, degradedHint) {
     return { already: false, degraded: !!degradedHint };
   } catch (err) {
     console.log(`[BotDev] 🔌 bot ${botId} : échec de connexion — ${String(err.message || err).slice(0, 140)}`);
-    // 🔍 v406i — DIAGNOSTIC RÉSEAU AUTOMATIQUE. Sans lui, un échec de
-    // connexion ne dit pas s'il faut attendre (Discord injoignable) ou
-    // corriger quelque chose (le code). La sonde parle à l'API et à la
-    // passerelle directement ; son résultat part dans les journaux.
+    // 🔍 v406i — DIAGNOSTIC RÉSEAU AUTOMATIQUE + REFROIDISSEMENT INTELLIGENT.
+    // Si Discord renvoie HTTP 429 avec Retry-After, on respecte exactement
+    // la fenêtre demandée au lieu de marteler l'API toutes les minutes.
+    let reseau = null;
     try {
-      const reseau = await require('../netprobe').mesurer({ force: true });
+      reseau = await require('../netprobe').mesurer({ force: true });
       const detail = (reseau.cibles || [])
         .map((c) => `${c.libelle} ${c.joignable ? 'joignable (' + c.http + ', ' + c.ms + ' ms)' : 'INJOIGNABLE (' + c.erreur + ')'}`)
         .join(' · ');
@@ -176,14 +193,21 @@ async function connect(botId, record, intents, degradedHint) {
     } catch (e) {
       console.log('[BotDev] 🔍 réseau : sonde indisponible —', (e && e.message) || e);
     }
-    // 🧊 Échec de type « passerelle injoignable » → on compte et on impose
-    // une pause croissante pour laisser le refroidissement se lever.
-    if (String(err.message || '').includes('trop longue')) {
+
+    const rateCooldown = startupQueue.computeRateLimitCooldown(err && err.message, reseau, Date.now());
+    if (rateCooldown) {
+      try {
+        const st = readGwState();
+        const count = (st.count || 0) + 1;
+        store.settings.set(GW_KEY, JSON.stringify({ count, until: rateCooldown.until, reason: 'rate-limit' }));
+        console.log(`[BotDev] 🧊 bot ${botId} : limite IP Discord (HTTP 429) — pause automatique de ~${Math.ceil(rateCooldown.waitMs / 60000)} min avant nouvel essai`);
+      } catch {}
+    } else if (String(err.message || '').includes('trop longue')) {
       try {
         const st = readGwState();
         const count = (st.count || 0) + 1;
         const pause = gatewayPauseMs(count);
-        store.settings.set(GW_KEY, JSON.stringify({ count, until: pause ? Date.now() + pause : 0 }));
+        store.settings.set(GW_KEY, JSON.stringify({ count, until: pause ? Date.now() + pause : 0, reason: 'gateway' }));
         if (pause) console.log(`[BotDev] 🧊 bot ${botId} : ${count} échecs passerelle consécutifs — pause de ${Math.round(pause / 60000)} min pour laisser le refroidissement se lever`);
       } catch {}
     }
@@ -451,47 +475,72 @@ function attachListeners(botId, entry) {
         bot_username: me ? String(me.username || '') : '',
         avatar_url: me ? me.displayAvatarURL({ size: 128 }) : '',
       });
-      // 🖼️ Bannière de profil du bot : on garde l'URL à jour automatiquement
-      // (utilisée dans le MP de transcription — si la bannière change au
-      // portail développeur, le MP suivra tout seul au prochain démarrage).
-      try {
-        const meInfo = await entry.client.rest.get('/users/@me');
-        if (meInfo && meInfo.banner) {
-          store.settings.set('profile_banner_url', `https://cdn.discordapp.com/banners/${meInfo.id}/${meInfo.banner}.png?size=1024`);
-        }
-      } catch {}
       applyPresence(record);
-      // Synchronisation par serveur, indépendante (une erreur n'empêche pas les autres)
+
+      // 🛡️ File d'attente séquentielle anti-429 : au lieu d'envoyer des
+      // dizaines d'appels REST en rafale dès la connexion, chaque étape passe
+      // l'une après l'autre avec un espacement régulier et frein automatique.
+      const tasks = [];
+      // 1) Tâches globales prioritaires
+      tasks.push({
+        label: 'global-commands',
+        run: () => syncGlobalCommands(botId),
+      });
+      tasks.push({
+        label: 'bot-about',
+        run: () => applyBotAbout(botId, entry),
+      });
+      tasks.push({
+        label: 'vt-emotes',
+        run: () => require('./extra').ensureVtEmotes(botId, null),
+      });
+      tasks.push({
+        label: 'bot-banner',
+        run: async () => {
+          const meInfo = await entry.client.rest.get('/users/@me');
+          if (meInfo && meInfo.banner) {
+            store.settings.set('profile_banner_url', `https://cdn.discordapp.com/banners/${meInfo.id}/${meInfo.banner}.png?size=1024`);
+          }
+        },
+      });
+
+      // 2) Tâches par serveur : strictement en file (1 serveur après l'autre)
+      let guildCount = 0;
+      const nativeAutomod = require('./nativeAutomod');
+      const community = require('./community');
       for (const g of client.guilds.cache.values()) {
-        try { await syncSlashCommands(botId, g.id, true); }
-        catch (e) { console.error(`[BotDev] sync ${g.id} (bot ${botId}):`, e.message); }
-        // 🏷️ Le rôle intégré du bot porte le nom du bot (Discord ne le met
-        // pas à jour seul — ex. ancien nom → « Optimus Prime »).
-        try { await syncBotRoleName(botId, client, g); } catch {}
+        guildCount += 1;
+        tasks.push({
+          label: `slash-cleanup:${g.id}`,
+          run: () => syncSlashCommands(botId, g.id, true),
+        });
+        tasks.push({
+          label: `bot-role:${g.id}`,
+          run: () => syncBotRoleName(botId, client, g),
+        });
+        tasks.push({
+          label: `automod:${g.id}`,
+          run: () => nativeAutomod.syncGuild(botId, g, { client }),
+        });
+        tasks.push({
+          label: `invites:${g.id}`,
+          run: () => community.cacheInvites(botId, g),
+        });
       }
-      // 🌍 Commandes GLOBALES : un petit lot de commandes universelles.
-      // C'est ce qui déclenche le badge « Supports Commands (/) » sur le profil
-      // du bot (les commandes par serveur ne suffisent pas pour le badge).
-      try { await syncGlobalCommands(botId); }
-      catch (e) { console.error(`[BotDev] sync globale (bot ${botId}):`, e.message); }
-      // 🎙️ v385 — les 10 émojis du panneau vocal vivent désormais SUR
-      // L'APPLICATION : installés une fois au démarrage, ils servent dans tous
-      // les serveurs. Un échec (quota, réseau) ne doit jamais gêner le reste.
-      try { await require('./extra').ensureVtEmotes(botId, null); } catch {}
-      // ☁️ Miroir Auto-Mod officiel : uniquement si la configuration Optimus Prime
-      // l’autorise. Les règles natives sont en mode alerte, donc aucune double
-      // sanction avec le moteur Optimus Prime.
-      try {
-        const nativeAutomod = require('./nativeAutomod');
-        await nativeAutomod.syncAll(botId, client);
-      } catch (e) { console.error(`[BotDev] Auto-Mod officiel (bot ${botId}):`, e.message); }
-      // Bio du bot : ajoute le lien vers BotDev
-      applyBotAbout(botId, entry).catch(() => {});
-      // 📨 Relevé initial des invitations de chaque serveur (traqueur)
-      try {
-        const community = require('./community');
-        for (const g of client.guilds.cache.values()) community.cacheInvites(botId, g).catch(() => {});
-      } catch {}
+
+      console.log(`[BotDev] 🛡️ bot ${botId} : file séquentielle anti-429 prête (${tasks.length} tâches sur ${guildCount} serveur(s))`);
+      const qStats = await startupQueue.runSequentialQueue(tasks, {
+        initialDelayMs: 1500,
+        gapMs: 500,
+        shouldContinue: () => {
+          const live = clients.get(botId);
+          return Boolean(live && live.client === client && client.isReady());
+        },
+        onTaskError: (label, err) => {
+          console.error(`[BotDev] file démarrage (${label}, bot ${botId}) :`, (err && err.message) || err);
+        },
+      });
+      console.log(`[BotDev] 🛡️ bot ${botId} : file terminée (${qStats.ran} ok, ${qStats.errors} err, ${qStats.pausedOnRateLimit} pause(s)${qStats.stoppedEarly ? ', interrompue' : ''})`);
     } catch (e) { console.error(`[BotDev] ready error (bot ${botId}):`, e.message); }
   });
 
@@ -1152,4 +1201,4 @@ function platformStats() {
   return { onlineBots, servers, members };
 }
 
-module.exports = { clients, getClient, isOnline, getGuildPerms, loginBot, reconnectBot, logoutBot, stopAll, syncSlashCommands, syncGlobalCommands, globalSyncDecision, desiredCommandPayloads, commandsSyncState, commandShape, sameCommandShape, describeCommandShape, gatewayPauseMs, applyPresence, presenceFrames, PRESENCE_ROTATE_MS, applyBotAbout, aboutText, publicBotInfo, platformStats, guardInteraction, wrapInteractionAudit };
+module.exports = { clients, getClient, isOnline, getGuildPerms, loginBot, reconnectBot, logoutBot, stopAll, syncSlashCommands, syncGlobalCommands, globalSyncDecision, desiredCommandPayloads, commandsSyncState, commandShape, sameCommandShape, describeCommandShape, gatewayPauseMs, getGatewayCooldown, applyPresence, presenceFrames, PRESENCE_ROTATE_MS, applyBotAbout, aboutText, publicBotInfo, platformStats, guardInteraction, wrapInteractionAudit };
