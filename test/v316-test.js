@@ -23,7 +23,7 @@ check('sw.js : cache hoxera-v406i', sw.includes("const CACHE = 'hoxera-v406i';")
 check('index.html : plus aucune ?v=315', !html.includes('?v=315'));
 
 console.log('— 2. Profil Discord, pas la bannière —');
-check('le titre du bloc d\'accueil est toujours là', pub.includes('<h3>Le bot et le tableau de bord sont le même service</h3>'));
+check('le titre du bloc d\'accueil est toujours là', pub.includes('<h3>Tout se règle en ligne</h3>'));
 check('la source est /api/public/bot-avatar (profil Discord)', pub.includes('src="/api/public/bot-avatar"') && pub.includes('class="hp-robot"'));
 check('ce n’est PAS le crop de bannière optimus-photo.png', !pub.includes('optimus-photo.png') && !css.includes('optimus-photo.png'));
 check('ce n’est PAS nexora-profile-banner', !pub.includes('nexora-profile-banner') && !css.includes('nexora-profile-banner'));

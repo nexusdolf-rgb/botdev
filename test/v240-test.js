@@ -335,10 +335,9 @@ async function main() {
   // v396 : deux liens légaux dans le pied de page public (Conditions,
   // Confidentialité) ajoutent 2 balises <a>, 2 balises <span> de séparateur
   // (ces liens ne portent aucune classe : le compte de classes ne bouge pas).
-  // v406n : suppression de la rangée de liens en doublon (.pub-footer-links)
-  // avec points médians « · » dans .hp-footer-bottom (-16 balises, -1 classe,
-  // -1 id, -1 div ; les mêmes 4 liens restent présents dans la colonne Accès).
-  const attenduPub = { balises: 655, classes: 203, ids: 24, divs: 151, boutons: 15, interpolations: 60 };
+  // v406o : refonte présentation #hp-about (en-tête + tags dans .hp-about-card,
+  // .hp-step-head dans les 3 étapes : +20 balises, +7 classes, +5 divs).
+  const attenduPub = { balises: 675, classes: 210, ids: 24, divs: 156, boutons: 15, interpolations: 60 };
   const reelPub = compteBalises(pubSrc);
   for (const cle of Object.keys(attenduPub)) {
     check(`landing : structure intacte (${cle} = ${attenduPub[cle]})`,

@@ -172,26 +172,35 @@ App.renderPublicLanding = () => {
       <div class="pub-section reveal hp-section" id="hp-about">
         <div class="hp-kicker">Hoxera en bref</div>
         <h2>Ce que Hoxera fait pour votre serveur</h2>
-        <p class="pub-sub">Accueil, tickets, modération, niveaux et journal d'audit se règlent depuis le même tableau de bord.</p>
+        <p class="pub-sub">Accueil, tickets, modération, niveaux et journal d'audit depuis un seul espace.</p>
         <div class="hp-about-grid">
           <div class="hp-about-card">
-            <div class="hp-robot" aria-hidden="true"><img src="/api/public/bot-avatar" alt="Hoxera" /></div>
-            <div>
-              <h3>Le bot et le tableau de bord sont le même service</h3>
-              <p>Le bot dans Discord et le tableau de bord lisent la même configuration : ce que vous réglez ici s'applique au serveur, sans étape intermédiaire.</p>
+            <div class="hp-about-head">
+              <div class="hp-robot" aria-hidden="true"><img src="/api/public/bot-avatar" alt="Hoxera" /></div>
+              <div class="hp-about-title">
+                <h3>Tout se règle en ligne</h3>
+                <span class="hp-about-kicker">Configuration web, effet immédiat sur Discord</span>
+              </div>
+            </div>
+            <p>Modifiez un panneau de tickets, une règle de modération ou un message d’accueil ici : votre serveur se met à jour tout seul, sans commande compliquée à taper dans le chat.</p>
+            <div class="hp-about-tags">
+              <span>Tickets & MP</span>
+              <span>Rôles & règlement</span>
+              <span>Modération</span>
+              <span>Niveaux & coins</span>
             </div>
           </div>
           <div class="hp-pillars">
-            <div class="hp-pillar"><div class="hp-pillar-ico"><svg class="ico-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M13.4 2.6 5.6 13.4h4.8L9 21.4l8.6-11.2h-5l.8-7.6Z"/></svg></div><div><b>Immédiat</b><p>Configuré en quelques minutes, fonctionne dès l'ajout.</p></div></div>
-            <div class="hp-pillar"><div class="hp-pillar-ico"><svg class="ico-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l7 2.8v5.6c0 4.2-2.9 7.3-7 8.6-4.1-1.3-7-4.4-7-8.6V6l7-2.8Z"/><path d="M9 12.1l2 2 4-4"/></g></svg></div><div><b>Sûr</b><p>Le bot ne demande que les permissions dont il a besoin, et chaque action faite depuis le tableau de bord reste écrite dans le journal.</p></div></div>
-            <div class="hp-pillar"><div class="hp-pillar-ico"><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6.6" y="2.8" width="10.8" height="18.4" rx="2.4"/><path d="M10.4 18.2h3.2"/></svg></div><div><b>Partout</b><p>Toutes les fonctions sur téléphone comme sur ordinateur.</p></div></div>
-            <div class="hp-pillar"><div class="hp-pillar-ico"><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4.6l9 4.4-9 4.4-9-4.4 9-4.4Z"/><path d="M7 11.4v4.2c0 1.6 2.4 2.8 5 2.8s5-1.2 5-2.8v-4.2"/></svg></div><div><b>Simple</b><p>Menus et aides intégrés : pas besoin d'être expert.</p></div></div>
+            <div class="hp-pillar"><div class="hp-pillar-ico"><svg class="ico-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M13.4 2.6 5.6 13.4h4.8L9 21.4l8.6-11.2h-5l.8-7.6Z"/></svg></div><div><b>Application directe</b><p>Un réglage enregistré ici prend effet aussitôt sur le serveur.</p></div></div>
+            <div class="hp-pillar"><div class="hp-pillar-ico"><svg class="ico-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l7 2.8v5.6c0 4.2-2.9 7.3-7 8.6-4.1-1.3-7-4.4-7-8.6V6l7-2.8Z"/><path d="M9 12.1l2 2 4-4"/></g></svg></div><div><b>Accès limités</b><p>Permissions bornées aux modules actifs, avec journal des actions.</p></div></div>
+            <div class="hp-pillar"><div class="hp-pillar-ico"><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6.6" y="2.8" width="10.8" height="18.4" rx="2.4"/><path d="M10.4 18.2h3.2"/></svg></div><div><b>Pensé pour mobile</b><p>Gérez tickets et membres aussi bien sur téléphone que sur PC.</p></div></div>
+            <div class="hp-pillar"><div class="hp-pillar-ico"><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4.6l9 4.4-9 4.4-9-4.4 9-4.4Z"/><path d="M7 11.4v4.2c0 1.6 2.4 2.8 5 2.8s5-1.2 5-2.8v-4.2"/></svg></div><div><b>Aperçu avant envoi</b><p>Relisez vos panneaux de rôles ou règlement avant de les publier.</p></div></div>
           </div>
         </div>
         <div class="hp-steps">
-          <div class="hp-step"><span class="hp-step-n">1</span><b>Ajoutez le bot</b><p>Un clic sur « Ajouter Hoxera », choisissez votre serveur.</p></div>
-          <div class="hp-step"><span class="hp-step-n">2</span><b>Connectez-vous</b><p>Identifiez-vous avec Discord pour accéder à votre tableau de bord.</p></div>
-          <div class="hp-step"><span class="hp-step-n">3</span><b>Configurez</b><p>Activez les modules et personnalisez votre serveur en direct.</p></div>
+          <div class="hp-step"><div class="hp-step-head"><span class="hp-step-n">01</span><b>Ajoutez le bot</b></div><p>Invitez Hoxera sur le serveur Discord de votre choix.</p></div>
+          <div class="hp-step"><div class="hp-step-head"><span class="hp-step-n">02</span><b>Connectez-vous</b></div><p>Discord reconnaît tout seul vos accès administrateur.</p></div>
+          <div class="hp-step"><div class="hp-step-head"><span class="hp-step-n">03</span><b>Configurez</b></div><p>Activez uniquement les modules utiles à votre communauté.</p></div>
         </div>
       </div>
 

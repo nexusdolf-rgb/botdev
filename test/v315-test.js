@@ -22,7 +22,7 @@ check('sw.js : cache hoxera-v406i', sw.includes("const CACHE = 'hoxera-v406i';")
 check('index.html : plus aucune ?v=314', !html.includes('?v=314'));
 
 console.log('— 2. Photo d’Optimus à la place de l’emoji —');
-check('la carte « votre nouveau membre » a une vraie photo', pub.includes('<img src="/api/public/bot-avatar"') && pub.includes('Le bot et le tableau de bord sont le même service'));
+check('la carte « votre nouveau membre » a une vraie photo', pub.includes('<img src="/api/public/bot-avatar"') && pub.includes('Tout se règle en ligne'));
 check('plus d’emoji 🤖 dans .hp-robot', !/hp-robot[^>]*>[\s\S]{0,80}🤖/.test(pub));
 check('le cadre .hp-robot est conservé', pub.includes('class="hp-robot"'));
 check('CSS : la photo remplit le cadre (object-fit: cover)', css.includes('.hp-robot img') && css.includes('object-fit: cover'));

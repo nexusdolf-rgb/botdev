@@ -1899,3 +1899,176 @@ html.hx-light .navbar .btn:hover {
   background: #e7e9f0;
   border-color: #bdc3ce;
 }
+
+/* ════════════════════════════════════════════════════════════════
+   v406o — Présentation Hoxera (#hp-about) : carte structurée sans vide,
+   4 points à hauteur égale, frise 01-02-03 unifiée
+   ════════════════════════════════════════════════════════════════ */
+#public-landing .hp-about-grid {
+  grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr);
+  align-items: stretch;
+  gap: 18px;
+}
+#public-landing .hp-about-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px;
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid rgba(255, 255, 255, .09);
+}
+#public-landing .hp-about-card::before {
+  content: none;
+  display: none;
+}
+#public-landing .hp-about-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#public-landing .hp-robot {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: #000;
+  box-shadow: none;
+}
+#public-landing .hp-about-title h3 {
+  font-size: 19px;
+  line-height: 1.25;
+  margin: 0 0 4px;
+}
+#public-landing .hp-about-kicker {
+  display: block;
+  font-size: 13px;
+  color: #e07a5f;
+}
+#public-landing .hp-about-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, .08);
+}
+#public-landing .hp-about-tags span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+
+#public-landing .hp-pillars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  height: 100%;
+}
+#public-landing .hp-pillar {
+  padding: 18px 16px;
+  background: rgba(255, 255, 255, .025);
+  border: 1px solid rgba(255, 255, 255, .08);
+}
+#public-landing .hp-pillar-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+#public-landing .hp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin-top: 18px;
+  background: rgba(255, 255, 255, .025);
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 12px;
+  overflow: hidden;
+}
+#public-landing .hp-step {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 20px 22px;
+  position: relative;
+}
+#public-landing .hp-step + .hp-step {
+  border-left: 1px solid rgba(255, 255, 255, .08);
+}
+#public-landing .hp-step-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+#public-landing .hp-step-n {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(224, 122, 95, .14);
+  border: 1px solid rgba(224, 122, 95, .34);
+  color: #e07a5f;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: none;
+}
+#public-landing .hp-step b {
+  margin: 0;
+  font-size: 15px;
+}
+
+html.hx-light #public-landing .hp-about-card {
+  background: #fff;
+  border-color: #dde1ea;
+}
+html.hx-light #public-landing .hp-about-kicker {
+  color: #a4462a;
+}
+html.hx-light #public-landing .hp-about-tags {
+  border-top-color: #e4e6ef;
+}
+html.hx-light #public-landing .hp-about-tags span {
+  color: #1c1e26;
+  background: #f3f4f8;
+  border-color: #d8dce6;
+}
+html.hx-light #public-landing .hp-steps {
+  background: #fff;
+  border-color: #dde1ea;
+}
+html.hx-light #public-landing .hp-step {
+  background: transparent;
+  border-color: #e4e6ef;
+}
+html.hx-light #public-landing .hp-step + .hp-step {
+  border-left-color: #e4e6ef;
+}
+html.hx-light #public-landing .hp-step-n {
+  background: rgba(224, 122, 95, .14);
+  border-color: rgba(164, 70, 42, .3);
+  color: #a4462a;
+}
+
+@media (max-width: 900px) {
+  #public-landing .hp-about-grid { grid-template-columns: 1fr; }
+  #public-landing .hp-steps { grid-template-columns: 1fr; }
+  #public-landing .hp-step + .hp-step {
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, .08);
+  }
+  html.hx-light #public-landing .hp-step + .hp-step {
+    border-top-color: #e4e6ef;
+  }
+}
+@media (max-width: 560px) {
+  #public-landing .hp-about-card { text-align: left; }
+  #public-landing .hp-about-head { flex-direction: row; align-items: center; }
+  #public-landing .hp-pillars { grid-template-columns: 1fr; }
+}
+
