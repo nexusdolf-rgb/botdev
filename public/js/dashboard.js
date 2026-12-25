@@ -1128,7 +1128,7 @@ Dashboard.openServerPicker = () => {
       <div class="sp-head">
         <div class="sp-head-copy">
           <h2>Choisissez un serveur</h2>
-          <p>${guilds.length} serveur${guilds.length > 1 ? 's' : ''} · ${guilds.filter((g) => g.hasBot).length} avec Hoxera</p>
+          <p>${guilds.length} serveur${guilds.length > 1 ? 's' : ''}, ${guilds.filter((g) => g.hasBot).length} avec Hoxera</p>
         </div>
         ${wantSearch ? '<input type="text" class="sp-search" placeholder="🔍 Rechercher un serveur…" aria-label="Rechercher un serveur" />' : ''}
         <button type="button" class="sp-close" aria-label="Fermer">×</button>
@@ -1144,7 +1144,7 @@ Dashboard.openServerPicker = () => {
               <span class="sp-ico">${g.icon ? `<img src="${App.escapeHtml(g.icon)}" alt="" data-fb-text="${App.escapeHtml(g.name)}" />` : `<span>${App.escapeHtml(initialOf(g.name))}</span>`}</span>
               <span class="sp-txt">
                 <b title="${App.escapeHtml(g.name)}">${App.escapeHtml(g.name)}</b>
-                <small>${g.hasBot ? (g.members ? `${App.escapeHtml(String(g.members))} membres` : 'Hoxera présent') : 'Hoxera absent · inviter'}</small>
+                <small>${g.hasBot ? (g.members ? `${App.escapeHtml(String(g.members))} membres` : 'Hoxera présent') : 'Hoxera absent (inviter)'}</small>
               </span>
               <span class="sp-mark">${g.hasBot ? '→' : '＋'}</span>
             </span>
@@ -1293,7 +1293,7 @@ Dashboard.renderSide = (aside) => {
 
   // v396 — les deux pages légales, discrètes, sous la liste des modules.
   aside.appendChild(App.el(`<div class="dash-side-legal">
-    <a href="/terms" target="_blank" rel="noopener">Conditions</a><span>·</span>
+    <a href="/terms" target="_blank" rel="noopener">Conditions</a>
     <a href="/privacy" target="_blank" rel="noopener">Confidentialité</a>
   </div>`));
 
@@ -1377,7 +1377,7 @@ Dashboard.openMoreSheet = () => {
       <button class="x-btn" data-close aria-label="Fermer" type="button">×</button>
     </div>
     <div class="modal-body" style="padding-top:0">
-      <div class="dash-label" style="margin-top:0">Serveur sélectionné${bot && bot.guildName ? ` · ${App.escapeHtml(bot.guildName)}` : ''}</div>
+      <div class="dash-label" style="margin-top:0">Serveur sélectionné${bot && bot.guildName ? ` (${App.escapeHtml(bot.guildName)})` : ''}</div>
       ${groupes.map(([titre, items]) => `
         <div class="dash-label" style="margin-top:16px">${titre}</div>
         <div class="sheet-grid">${items.map(row).join('')}</div>`).join('')}
@@ -1423,7 +1423,7 @@ Dashboard.openPalette = () => {
       <div class="dash-palette">
         <input type="text" placeholder="Chercher un module ou un serveur…" />
         <div class="dp-list"></div>
-        <div class="dp-hint">↑↓ naviguer · Entrée ouvrir · Échap fermer</div>
+        <div class="dp-hint">↑↓ naviguer, Entrée pour ouvrir, Échap pour fermer</div>
       </div>
     </div>`);
   document.body.appendChild(ov);
@@ -1556,7 +1556,7 @@ Dashboard.renderServerGrid = (content) => {
       <div class="srv-grid-head">
         <span class="srv-kicker">Mes serveurs</span>
         <h2>Choisissez un serveur</h2>
-        <p>Bannière, membres, recherche · cliquez pour configurer, ou invitez ${App.escapeHtml(botName)}.</p>
+        <p>Cliquez sur un serveur pour le configurer, ou invitez ${App.escapeHtml(botName)}.</p>
         <div class="srv-head-meta">
           <span><b>${guilds.length}</b> serveur${guilds.length > 1 ? 's' : ''}</span>
           <span><b>${withBot}</b> avec le bot</span>
@@ -1598,7 +1598,7 @@ Dashboard.renderServerGrid = (content) => {
       shown += 1;
       const initial = (g.name || '?').trim()[0].toUpperCase();
       const members = g.members ? `${g.members} membre${g.members > 1 ? 's' : ''}` : (g.hasBot ? `${botName} présent` : 'Bot absent');
-      const boosts = g.boosts ? ` · ${g.boosts} boost${g.boosts > 1 ? 's' : ''}` : '';
+      const boosts = g.boosts ? `, ${g.boosts} boost${g.boosts > 1 ? 's' : ''}` : '';
       const card = App.el(`
         <button type="button" class="srv-card ${g.hasBot ? '' : 'no-bot'}" data-gid="${App.escapeHtml(g.id)}" data-name="${App.escapeHtml(String(g.name || '').toLowerCase())}">
           <span class="srv-card-banner">
@@ -1622,7 +1622,7 @@ Dashboard.renderServerGrid = (content) => {
         if (bannerEl) bannerEl.style.backgroundImage = 'url("' + String(g.banner).replace(/["'()\\]/g, '') + '")';
       }
       card.onclick = () => {
-        if (!g.hasBot) { App.openInvite(Dashboard.state.bot.invite_url); App.toast('Ajoutez le bot puis revenez · le serveur sera configurable.'); return; }
+        if (!g.hasBot) { App.openInvite(Dashboard.state.bot.invite_url); App.toast('Ajoutez le bot puis revenez : le serveur sera configurable.'); return; }
         if (!g.canManage) { App.toast('Il vous faut la permission Discord « Administrateur » ou être propriétaire du serveur.', 'error'); return; }
         Dashboard.selectGuild(g.id);
       };
@@ -1863,7 +1863,7 @@ Dashboard.renderTopbar = (topbar, discordGuilds) => {
     if (warnings.length) { bellBadge.textContent = warnings.length; bellBadge.hidden = false; }
     const list = bellPop.querySelector('.bp-list');
     list.innerHTML = '';
-    if (!warnings.length && !infos.length) { list.appendChild(App.el(`<div class="dp-empty">✅ Tout va bien · aucune alerte !</div>`)); return; }
+    if (!warnings.length && !infos.length) { list.appendChild(App.el(`<div class="dp-empty">✅ Tout va bien, aucune alerte !</div>`)); return; }
     warnings.forEach((w) => list.appendChild(App.el(`<div class="bp-item warn"><span>${w.icon || ''}</span><div>${App.escapeHtml(w.text)}</div>`)));
     infos.forEach((i2) => list.appendChild(App.el(`<div class="bp-item"><span>${i2.icon || 'ℹ️'}</span><div>${App.escapeHtml(i2.text)}</div>`)));
   });
@@ -2549,7 +2549,7 @@ Dashboard.renderers.overview = async (content, data) => {
   const g = data.guild || { name: 'Serveur', members: 0 };
   const ts = data.tickets_stats || { total: 0, open: 0 };
   ts.open = Dashboard.nombre(ts.open); ts.total = Dashboard.nombre(ts.total);
-  const root = Dashboard.header(content, '⌂', 'Tableau de bord', `${App.escapeHtml(g.name)} · ${g.members} membres`);
+  const root = Dashboard.header(content, '⌂', 'Tableau de bord', `${App.escapeHtml(g.name)} (${g.members} membres)`);
   const workspace = App.el('<div class="ov-workspace ov-draft-home"></div>');
   root.appendChild(workspace);
 
@@ -2581,7 +2581,7 @@ Dashboard.renderers.overview = async (content, data) => {
         <div class="ov-intro-copy">
           <span class="ov-eyebrow">${greeting}${pseudo ? ', ' + App.escapeHtml(pseudo) : ''}</span>
           <h2>${App.escapeHtml(g.name)}</h2>
-          <p>${g.description ? App.escapeHtml(g.description) : `${App.escapeHtml(String(g.members || 0))} membres · réglages de ${App.escapeHtml(botName)}.`}</p>
+          <p>${g.description ? App.escapeHtml(g.description) : `${App.escapeHtml(String(g.members || 0))} membres, réglages de ${App.escapeHtml(botName)}.`}</p>
         </div>
       </div>
       <div class="ov-intro-health ${statusClass}">

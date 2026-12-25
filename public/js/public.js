@@ -150,7 +150,7 @@ App.renderPublicLanding = () => {
     <div id="public-landing">
       <div class="pub-hero">
         <div class="pub-blob b1"></div><div class="pub-blob b2"></div><div class="pub-blob b3"></div>
-        <div class="pub-hero-badge shimmer">Hoxera · synchronisé en direct avec Discord</div>
+        <div class="pub-hero-badge shimmer">Synchronisé en direct avec Discord</div>
         <h1 class="hero-title">Le bot qui anime<br/><span class="grad grad-anim">votre serveur Discord</span></h1>
         <p class="pub-tagline">Tickets automatiques avec transcriptions, niveaux XP, boutique, giveaways, bienvenue et modération.
         Ajoutez Hoxera à votre serveur, puis configurez tout depuis le tableau de bord avec votre compte Discord.</p>
@@ -306,15 +306,6 @@ App.renderPublicLanding = () => {
         </div>
         <div class="hp-footer-bottom">
           <span>© ${new Date().getFullYear()} Hoxera</span>
-          <div class="pub-footer-links">
-            <a href="/terms">Conditions d’utilisation</a>
-            <span>·</span>
-            <a href="/privacy">Politique de confidentialité</a>
-            <span>·</span>
-            <a href="https://discord.gg/BNCAVsyAvq" target="_blank" rel="noopener">Serveur support</a>
-            <span>·</span>
-            <a href="/#/dashboard" id="pub-foot-dash-2">Tableau de bord</a>
-          </div>
         </div>
       </div>
     </div>
@@ -343,8 +334,6 @@ App.renderPublicLanding = () => {
 
   const footDash = page.querySelector('#pub-foot-dash');
   if (footDash) footDash.onclick = (e) => { e.preventDefault(); App.router.go('/dashboard'); };
-  const footDash2 = page.querySelector('#pub-foot-dash-2');
-  if (footDash2) footDash2.onclick = (e) => { e.preventDefault(); App.router.go('/dashboard'); };
   page.querySelectorAll('[data-anchor]').forEach((a) => {
     a.onclick = (e) => {
       e.preventDefault();
@@ -423,7 +412,7 @@ const loadBots = async () => {
             </div>
             <div class="bot-card-status">
               <span class="dot ${b.online ? 'dot-online' : 'dot-offline'}"></span>
-              ${b.online ? `En ligne · ${App.fmtNumber(b.servers)} ${Number(b.servers) > 1 ? 'serveurs' : 'serveur'} · ${App.fmtNumber(b.members)} membres` : 'Hors ligne'}
+              ${b.online ? `En ligne : ${App.fmtNumber(b.servers)} ${Number(b.servers) > 1 ? 'serveurs' : 'serveur'}, ${App.fmtNumber(b.members)} membres` : 'Hors ligne'}
             </div>
             <div class="bot-card-actions">
               <button class="btn btn-primary" data-view>Voir la page</button>

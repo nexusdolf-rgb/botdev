@@ -854,14 +854,13 @@ App.renderConnect = () => {
           <p class="sub" style="margin:8px 0 20px">Aucun compte à créer, aucun mot de passe.<br/>Discord vérifie automatiquement vos serveurs et vos permissions.</p>
           <button class="btn btn-discord" id="connect-discord" style="padding:13px;font-size:16px">Se connecter avec Discord</button>
           <div class="auth-trust">
-            <span>Connexion sécurisée OAuth2 · nous ne voyons <b>jamais</b> votre mot de passe</span>
+            <span>Connexion sécurisée OAuth2 : nous ne voyons <b>jamais</b> votre mot de passe</span>
             <span>Accès demandé : votre pseudo, votre avatar et votre liste de serveurs. Rien d'autre.</span>
             <span>Seuls les <b>admins</b> des serveurs peuvent configurer.</span>
           </div>
           <a href="#/" style="font-size:13px">← Retour à l'accueil</a>
           <div class="auth-legal">
             <a href="/terms" target="_blank" rel="noopener">Conditions d’utilisation</a>
-            <span>·</span>
             <a href="/privacy" target="_blank" rel="noopener">Politique de confidentialité</a>
           </div>
         </div>
@@ -1102,7 +1101,7 @@ App.renderAdminPage = async () => {
       ['server', 'Serveurs', displayNumber(stats.servers), 'Espaces suivis'],
       ['group', 'Membres suivis', displayNumber(stats.members), 'Sur l’ensemble des serveurs'],
       ['ticket', 'Tickets', displayNumber((Number(stats.tickets) || 0) + (Number(stats.openTickets) || 0)), 'Ouverts et traités'],
-      ['message', 'Messages · 24 h', displayNumber(stats.messages24h), 'Sur les dernières 24 heures'],
+      ['message', 'Messages (24 h)', displayNumber(stats.messages24h), 'Sur les dernières 24 heures'],
       ['bot', botName, botOnline ? 'Connecté' : 'Hors ligne', botOnline ? 'Connexion Discord active' : 'Bot non connecté'],
     ];
     const metricsMarkup = metrics.map(([icon, label, value, note]) => `
@@ -1113,7 +1112,7 @@ App.renderAdminPage = async () => {
         <div class="admin-stat-note">${App.escapeHtml(note)}</div>
       </article>`).join('');
     const activityMarkup = activityItems.length ? activityItems.map((it) => {
-      const context = [it.guild_name, it.bot_name].filter(Boolean).map((part) => App.escapeHtml(String(part))).join(' · ');
+      const context = [it.guild_name, it.bot_name].filter(Boolean).map((part) => App.escapeHtml(String(part))).join(' / ');
       const rawTime = String(it.created_at || '');
       const time = rawTime ? rawTime.replace('T', ' ').slice(0, 16) : '—';
       return `
@@ -1130,7 +1129,7 @@ App.renderAdminPage = async () => {
           <div class="admin-overview-copy">
             <span class="admin-section-kicker">SYNTHÈSE DE LA PLATEFORME</span>
             <h2>Vue d’ensemble opérationnelle</h2>
-            <p>Activité, disponibilité et volumes clés · réunis au même endroit.</p>
+            <p>Activité, disponibilité et volumes clés réunis au même endroit.</p>
           </div>
           <div class="admin-hero-status ${botOnline ? 'is-online' : 'is-offline'}">
             <span class="admin-hero-status-mark"><i></i></span>
@@ -1273,7 +1272,7 @@ App.renderAdminPage = async () => {
           statusCell = `<span class="chip admin-chip-bad">Banni</span>`
             + `<small style="display:block;color:var(--text-dim);max-width:190px">${App.escapeHtml(u.ban_reason || 'Aucun motif')}</small>`
             + `<small class="admin-ban-expiry" style="display:block;max-width:190px">${u.ban_expires_at
-              ? `Jusqu’au ${App.escapeHtml(fin)} · reste ${App.escapeHtml(reste)}`
+              ? `Jusqu’au ${App.escapeHtml(fin)} (${App.escapeHtml(reste)} restants)`
               : 'Bannissement permanent'}</small>`;
         } else if (u.banned) {
           statusCell = `<span class="chip admin-chip-warn">Bannissement terminé</span>`

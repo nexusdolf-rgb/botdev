@@ -38,8 +38,10 @@ const compte = {
 // +3 ids, +2 divs, +1 bouton. Le reste de la page d'accueil est inchangé.
 // v378 : gabarit unique pour la vignette d'un bot (voir v240) -> -2 classes,
 // -1 div. Le rendu de la page reste identique (memes 296 elements mesures).
-check('structure HTML landing intacte', compte.classes === 204 &&
-     compte.ids === 25 && compte.divs === 152 && compte.boutons === 15, JSON.stringify(compte));
+// v406n : suppression de la rangée de liens en doublon (.pub-footer-links)
+// dans .hp-footer-bottom (-1 classe, -1 id, -1 div).
+check('structure HTML landing intacte', compte.classes === 203 &&
+     compte.ids === 24 && compte.divs === 151 && compte.boutons === 15, JSON.stringify(compte));
 
 console.log('— 3. Couche CSS v337 —');
 check('commentaire v337', css.includes('HOXERA v337'));

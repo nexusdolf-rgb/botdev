@@ -34,7 +34,7 @@ assert(pubJs.includes('id="pub-stats"'), 'stats du hero manquantes');
 assert(pubJs.includes('id="pub-bots"'), 'grille des bots manquante');
 assert(pubJs.includes('pub-mock'), 'maquette du dashboard manquante');
 assert((pubJs.match(/pub-feature /g) || []).length === 10, '10 cartes fonctionnalités attendues');
-assert(pubJs.includes('pub-footer-links'), 'footer links manquants');
+assert(!pubJs.includes('pub-footer-links'), 'la rangée de liens en doublon avec « · » doit être retirée du bas de footer');
 assert(pubJs.includes('pub-foot-dash'), 'lien dashboard du footer manquant');
 assert(pubJs.includes('loadStats') && pubJs.includes('loadBots'), 'chargement des stats/bots manquant');
 assert(pubJs.includes('const countUp'), 'compteurs animés manquants');
@@ -50,7 +50,7 @@ assert(pubJs.includes('hp-footer-cols') && pubJs.includes('hp-footer-bottom'), '
 assert(pubJs.includes('navbar-links') && pubJs.includes('data-anchor'), 'ancres de navigation manquantes');
 assert(pubJs.includes('renderPublicNavbar(true)'), 'navbar avec ancres non appelée pour la Home');
 assert(pubJs.includes('pub-invite-cta') && pubJs.includes('pub-dash-cta') && pubJs.includes('pub-connect-cta'), 'gestionnaires CTA manquants');
-assert(pubJs.includes('pub-foot-dash-2'), 'second lien dashboard du footer manquant');
+assert(!pubJs.includes('pub-foot-dash-2'), 'le second lien dashboard en doublon doit être retiré');
 
 // 4. Styles Home Ultra Pro
 assert(styleCss.includes('HOXERA ULTRA PRO v195'), 'couche CSS Home Ultra Pro manquante');
