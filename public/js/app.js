@@ -1021,19 +1021,20 @@ App.renderAdminPage = async () => {
   root.appendChild(page);
 
   const ADMIN_ICONS = {
-    overview: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    overview: '<rect x="4" y="4" width="6.2" height="6.2" rx="1.5"/><rect x="13.8" y="4" width="6.2" height="6.2" rx="1.5"/><rect x="4" y="13.8" width="6.2" height="6.2" rx="1.5"/><rect x="13.8" y="13.8" width="6.2" height="6.2" rx="1.5"/>',
+    users: '<circle cx="9" cy="8.6" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16.2 5.9a3.2 3.2 0 0 1 0 5.5M17.6 14.6A6 6 0 0 1 21 20"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.07 0l2-2A5 5 0 0 0 12 3.93l-1.14 1.14"/><path d="M14 11a5 5 0 0 0-7.07 0l-2 2A5 5 0 0 0 12 20.07l1.14-1.14"/>',
-    shield: '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+    shield: '<path d="M12 3.4 19.4 6v6c0 4-3.1 6.9-7.4 8.4C7.7 18.9 4.6 16 4.6 12V6L12 3.4Z"/><path d="m9.2 12 2 2 3.8-4"/>',
+    journal: '<rect x="5" y="3.8" width="14" height="16.4" rx="2.2"/><path d="M8.6 8.8h6.8M8.6 12.4h6.8M8.6 16h4.4"/>',
     server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>',
-    group: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    group: '<circle cx="9" cy="8.6" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16.2 5.9a3.2 3.2 0 0 1 0 5.5M17.6 14.6A6 6 0 0 1 21 20"/>',
     ticket: '<path d="M2 9a3 3 0 0 0 0 6v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4a3 3 0 0 1 0-6V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 11v2M13 17v2"/>',
     message: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/>',
-    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M8 13h.01M16 13h.01M9 17h6"/><circle cx="12" cy="3" r="1"/>',
+    bot: '<rect x="4.4" y="8" width="15.2" height="11.6" rx="3"/><path d="M12 4.2V8"/><circle cx="12" cy="3.2" r="1.1" fill="currentColor" stroke="none"/><circle cx="9" cy="13.4" r="1.15" fill="currentColor" stroke="none"/><circle cx="15" cy="13.4" r="1.15" fill="currentColor" stroke="none"/><path d="M9.6 16.8h4.8"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
     activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-    settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.3a1.7 1.7 0 0 1-3.4 0v-.2A1.7 1.7 0 0 0 7.8 17l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9h-.3a1.7 1.7 0 0 1 0-3.4h.2A1.7 1.7 0 0 0 5.3 7l-.1-.1a1.7 1.7 0 1 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2v-.3a1.7 1.7 0 0 1 3.4 0v.2A1.7 1.7 0 0 0 16.9 5l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.3a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 1.3Z"/>',
+    settings: '<circle cx="12" cy="12" r="2.6"/><path d="M10.63 6.16 L10.61 2.6 L13.39 2.6 L13.37 6.16 L16.37 7.89 L19.45 6.1 L20.83 8.5 L17.74 10.27 L17.74 13.73 L20.83 15.5 L19.45 17.9 L16.37 16.11 L13.37 17.84 L13.39 21.4 L10.61 21.4 L10.63 17.84 L7.63 16.11 L4.55 17.9 L3.17 15.5 L6.26 13.73 L6.26 10.27 L3.17 8.5 L4.55 6.1 L7.63 7.89 Z"/>',
     refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 17.5 6L20 12M4 12l2.5 6a7 7 0 0 0 11.9-3"/>',
     restart: '<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
     arrow: '<path d="M7 17 17 7M7 7h10v10"/>',
@@ -1044,7 +1045,7 @@ App.renderAdminPage = async () => {
     ['overview', 'overview', 'Vue d\'ensemble'],
     ['users', 'users', 'Comptes'],
     ['bots', 'bot', 'Bots'],
-    ['audit', 'shield', 'Journal'],
+    ['audit', 'journal', 'Journal'],
     ['settings', 'settings', 'Réglages'],
   ];
   const tabsEl = page.querySelector('#a-tabs');
