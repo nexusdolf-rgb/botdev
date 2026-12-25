@@ -37,8 +37,8 @@ for (const f of jsFiles) {
 }
 
 // ---------- 2. Le nouveau nom est bien en place ----------
-assert(dash.includes("'Hoxera hors ligne'") || dash.includes('Hoxera hors ligne'),
-  'dashboard : étiquette de statut au nouveau nom');
+assert(dash.includes("const botName = bot.name || 'Hoxera'") || dash.includes('hors ligne'),
+  'dashboard : étiquette de statut dynamique');
 assert(dash.includes('Dashboard.state.bot.name') || dash.includes('(bot && bot.name)'),
   'dashboard : le nom réel du bot est affiché dynamiquement (v208/v209)');
 assert(panels.includes("PANEL_DEFAULT_NAME = 'Hoxera'"), 'panneau tickets : nom par défaut = Hoxera (v209)');

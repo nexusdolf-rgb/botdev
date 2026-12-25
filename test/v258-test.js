@@ -41,16 +41,10 @@ check('…theme, couleur, cloche et refresh sont bien dans le gabarit',
   js.includes('id="d-theme"') && js.includes('id="d-accent"')
   && js.includes('id="d-bell"') && js.includes('id="d-refresh"'));
 
-console.log('— 2. Le badge du compte connecté —');
-check('le gabarit porte le badge : avatar, pseudo, déconnexion',
-  js.includes('<div class="dash-account-chip"') && js.includes('id="d-logout"')
-  && js.includes('<small>Compte Discord</small>'));
-check('…l' + 'avatar vient du compte Discord, avec repli sur l' + 'initiale',
-  js.includes('acct.discord_avatar') && js.includes('class="acc-fallback"'));
-check('…la déconnexion appelle /auth/logout puis revient à l' + 'accueil',
-  /logoutBtn\.onclick = async \(\) => \{\s*await App\.api\('\/auth\/logout', \{ method: 'POST' \}\)/.test(js)
-  && js.includes("location.hash = '#/';"));
-check('…le badge est habillé (carte arrondie, avatar rond 28 px)',
+console.log('— 2. Topbar épurée (sans puces compte/bot redondantes avec la navbar) —');
+check('pas de double badge bot/compte dans le gabarit topbar',
+  !js.includes('<div class="dash-account-chip"') && !js.includes('<div class="dash-bot-chip"'));
+check('…le CSS des anciennes puces reste compatible sans erreur',
   css.includes('.dash-account-chip {') && css.includes('border-radius: 50%; object-fit: cover;'));
 
 console.log('— 3. Le mobile garde son tiroir —');

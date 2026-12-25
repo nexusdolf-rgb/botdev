@@ -5145,11 +5145,9 @@ html.hx-light .dashboard-shell-host .module-status {
   white-space: nowrap !important;
   box-shadow: none !important;
 }.dashboard-shell-host .module-cat { text-transform: uppercase !important; letter-spacing: .05em !important; }.dashboard-shell-host .module-scope-dot { width: 6px !important; height: 6px !important; box-shadow: none !important; }.dashboard-shell-host .module-scope-dot.is-online { background: var(--ui-ok) !important; }.dashboard-shell-host .module-scope-dot.is-offline { background: var(--ui-danger) !important; }.dashboard-shell-host .module-status.is-online { color: var(--ui-text-2) !important; }.dashboard-shell-host .module-status.is-online::before {
-  content: "" !important; width: 6px !important; height: 6px !important; border-radius: 50% !important;
-  background: var(--ui-ok) !important; display: inline-block !important;
+  content: none !important; display: none !important;
 }.dashboard-shell-host .module-status.is-offline { color: var(--ui-danger) !important; }.dashboard-shell-host .module-status.is-offline::before {
-  content: "" !important; width: 6px !important; height: 6px !important; border-radius: 50% !important;
-  background: var(--ui-danger) !important; display: inline-block !important;
+  content: none !important; display: none !important;
 }.dashboard-shell-host .dash-crumb .crumb-ico,
 html.hx-light .dashboard-shell-host .crumb-ico {
   width: 32px !important; height: 32px !important;
@@ -5454,6 +5452,9 @@ html body .dashboard-shell-host .dash-server-card {
   box-shadow: none;
   cursor: pointer;
   transition: border-color .12s var(--ui-ease), background .12s var(--ui-ease);
+}
+html body .dashboard-shell-host .dash-topbar .dash-server-card.topbar-pick {
+  display: none !important;
 }
 /* Le survol ne s'applique QUE sur un appareil qui sait survoler. Sur un
    écran tactile, :hover reste « collé » après le tap et la ligne garde un

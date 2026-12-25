@@ -61,8 +61,7 @@ const racine = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   check('decoWrap : pas de décoration = rendu inchangé', dash.includes(': avatarHtml);'));
   check('userDecoUrl reconstruit l URL CDN via /api/img', dash.includes('https://cdn.discordapp.com/avatar-decoration-presets/') && dash.includes("String(asset).slice(0, 100)"));
   const usages = (dash.match(/Dashboard\.decoWrap\(/g) || []).length;
-  check('decoWrap utilisé aux 5 endroits (compte, mobile, membres, top actifs, invitations)', usages === 5, String(usages));
-  check('compte dashboard : deco depuis discord_deco', dash.includes('Dashboard.userDecoUrl(acct.discord_deco)'));
+  check('decoWrap utilisé aux 4 endroits (mobile, membres, top actifs, invitations)', usages === 4, String(usages));
   check('mobile : deco depuis discord_deco', dash.includes('Dashboard.userDecoUrl(mobileUser.discord_deco)'));
   check('membres + top actifs + invitations : deco depuis l API', dash.includes('m.deco)}') && dash.includes('t.deco)}'));
 

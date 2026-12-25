@@ -46,7 +46,7 @@ for (const cls of jsClasses) check(`JS « ${cls} » conservé`, js.includes(cls)
 // ---------- 3. Améliorations JS ----------
 console.log('\n3️⃣  Améliorations JS (dashboard.js)');
 check('cartes modules enrichies (data-module-card)', js.includes('data-module-card'));
-check('badge d\'état Activé/Désactivé', js.includes("'● Activé'") && js.includes("'○ Désactivé'"));
+check('badge d\'état Activé/Désactivé', js.includes("'Activé'") && js.includes("'Désactivé'"));
 check('compteur de commandes', js.includes('commande${count > 1'));
 check('scrollToTop respecte prefers-reduced-motion', js.includes("prefers-reduced-motion: reduce").length || js.includes('behavior: reduce ?'));
 check('aria-label sur les interrupteurs de modules', js.includes('aria-label="Module '));

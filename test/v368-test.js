@@ -56,9 +56,9 @@ check('le jeu de glyphes compte au moins 52 entrees et le nouveau signe de sorti
 
 console.log('— 2. Sortie : glyphe et nom accessible, pas un caractere —');
 check('plus de caractere d\'alimentation dans le front', !/[\u232B\u23FB\u23BA\u23BD⏼]/.test(gabarits));
-check('le bouton de sortie du tableau de bord est nomme', /id="d-logout"[^>]*aria-label="Se déconnecter du tableau de bord"/.test(lus['public/js/dashboard.js']));
+check('le bouton de sortie du tiroir mobile est nomme', /data-mobile-logout[^>]*aria-label="Se déconnecter du tableau de bord"/.test(lus['public/js/dashboard.js']));
 check('le bouton de sortie de la barre haute est nomme', /aria-label="Se déconnecter du tableau de bord"/.test(lus['public/js/app.js']));
-check('les deux portent un SVG', (lus['public/js/dashboard.js'].match(/id="d-logout"[^>]*>[\s\S]{0,220}?<svg/g) || []).length === 1
+check('les deux portent un SVG', (lus['public/js/dashboard.js'].match(/data-mobile-logout[^>]*>[\s\S]{0,220}?<svg/g) || []).length === 1
   && (lus['public/js/app.js'].match(/id="nav-logout"[^>]*>[\s\S]{0,260}?<svg/g) || []).length === 1);
 check('le libellé de la tuile de garde n\'est pas vide', /am-shield-icon"><svg/.test(lus['public/js/dashboard.js']));
 

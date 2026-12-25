@@ -32,7 +32,8 @@ w.Dashboard.state = {
 const aside = w.document.createElement('aside');
 w.Dashboard.renderSide(aside);
 assert(aside.querySelector('.dash-side-brand'), 'marque du bot dans la sidebar');
-assert(aside.querySelector('.dash-side-brand-copy').textContent.includes('Control Center'));
+assert(aside.querySelector('.dash-side-brand-copy').textContent.includes('Gestion du bot'));
+assert(!aside.querySelector('.dash-side-brand-status'), 'aucun point vert décoratif dans la sidebar');
 assert(aside.querySelector('.dash-global-admin'), 'administration globale conservée');
 assert(w.Dashboard.MODULES.some(([id]) => id === 'tickets'), 'gestion serveur toujours peuplée');
 console.log('2️⃣  Sidebar : marque, serveur et navigation structurée sans casser les modules ✅');

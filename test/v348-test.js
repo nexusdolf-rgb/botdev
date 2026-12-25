@@ -47,7 +47,7 @@ check('hideCards liste noire + anti-raid', dash.includes("hideCards(content, ['L
 check('cartes titres conservés', chunk.includes('Auto-modération') && chunk.includes('Barème progressif des sanctions') && chunk.includes('Centre des avertissements'));
 check('tickets IDs intacts', dash.includes('t-send') && dash.includes('tm-send') && dash.includes('adv-send'));
 check('captcha ver-send', dash.includes('ver-send'));
-check('Control Center', dash.includes('<span>Control Center</span>'));
+check('Gestion du bot', dash.includes('<span>Gestion du bot</span>'));
 
 console.log('\nRésultat : ' + ok + ' ✅ / ' + ko + ' ❌ sur ' + (ok + ko) + ' vérifications');
 if (fails.length) fails.forEach((f) => console.log('  ❌ ' + f));

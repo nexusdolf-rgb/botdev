@@ -1258,7 +1258,7 @@ Dashboard.renderSide = (aside) => {
   const brandAvatar = bot.avatar_url
     ? `<img class="dash-side-brand-avatar" src="${App.escapeHtml(bot.avatar_url)}" alt="" />`
     : `<span class="dash-side-brand-avatar fallback">${Dashboard.svgIcone('avatar', 16)}</span>`;
-  aside.appendChild(App.el(`<div class="dash-side-brand">${brandAvatar}<div class="dash-side-brand-copy"><b>${App.escapeHtml(nomBot)}</b><span>Control Center</span></div><span class="dash-side-brand-status ${bot.online ? 'on' : 'off'}" role="img" aria-label="${bot.online ? 'Bot en ligne' : 'Bot hors ligne'}"></span></div>`));
+  aside.appendChild(App.el(`<div class="dash-side-brand">${brandAvatar}<div class="dash-side-brand-copy"><b>${App.escapeHtml(nomBot)}</b><span>Gestion du bot</span></div></div>`));
   const sideBrandImage = aside.querySelector('.dash-side-brand-avatar:not(.fallback)');
   if (sideBrandImage) sideBrandImage.onerror = () => sideBrandImage.replaceWith(App.el(`<span class="dash-side-brand-avatar fallback">${Dashboard.svgIcone('avatar', 16)}</span>`));
   aside.appendChild(Dashboard.serverPicker());
@@ -1295,15 +1295,6 @@ Dashboard.renderSide = (aside) => {
   aside.appendChild(App.el(`<div class="dash-side-legal">
     <a href="/terms" target="_blank" rel="noopener">Conditions</a><span>·</span>
     <a href="/privacy" target="_blank" rel="noopener">Confidentialité</a>
-  </div>`));
-
-  // Pied de page : plus d'avatar (il est déjà en haut), plus d'émoji ⚡.
-  aside.appendChild(App.el(`<div class="dash-side-foot">
-    <span class="ico">${Dashboard.svgIcone('avatar')}</span>
-    <div class="dash-side-foot-copy">
-      <b>${App.escapeHtml(nomBot)}</b>
-      <span>Synchronisé en temps réel</span>
-    </div>
   </div>`));
 
   Dashboard.mountScrollHint(aside, 'La suite des modules');
@@ -1563,7 +1554,7 @@ Dashboard.renderServerGrid = (content) => {
   const wrap = App.el(`
     <div class="srv-grid-page srv-center">
       <div class="srv-grid-head">
-        <span class="srv-kicker">Control Center · Centre serveurs</span>
+        <span class="srv-kicker">Mes serveurs</span>
         <h2>Choisissez un serveur</h2>
         <p>Bannière, membres, recherche · cliquez pour configurer, ou invitez ${App.escapeHtml(botName)}.</p>
         <div class="srv-head-meta">
@@ -1606,7 +1597,7 @@ Dashboard.renderServerGrid = (content) => {
       if (!matches(g, q)) return;
       shown += 1;
       const initial = (g.name || '?').trim()[0].toUpperCase();
-      const members = g.members ? `${g.members} membre${g.members > 1 ? 's' : ''}` : (g.hasBot ? 'Hoxera présent' : 'Bot absent');
+      const members = g.members ? `${g.members} membre${g.members > 1 ? 's' : ''}` : (g.hasBot ? `${botName} présent` : 'Bot absent');
       const boosts = g.boosts ? ` · ${g.boosts} boost${g.boosts > 1 ? 's' : ''}` : '';
       const card = App.el(`
         <button type="button" class="srv-card ${g.hasBot ? '' : 'no-bot'}" data-gid="${App.escapeHtml(g.id)}" data-name="${App.escapeHtml(String(g.name || '').toLowerCase())}">
@@ -1701,11 +1692,6 @@ Dashboard.renderTopbar = (topbar, discordGuilds) => {
   // recevait la colonne 2 du catalogue — vide depuis la refonte — et restait
   // une case grise sans contenu.
   const crumbIco = Dashboard.svgIcone((Dashboard.MODULE_META[mod[0]] || {}).icon || 'help', 22);
-  const acct = App.state.user || {};
-  const acctName = acct.discord_username || acct.email || 'Compte Discord';
-  const acctAvatar = acct.discord_avatar
-    ? Dashboard.decoWrap(`<img src="/api/img?u=${encodeURIComponent(`https://cdn.discordapp.com/avatars/${acct.discord_id}/${acct.discord_avatar}.png?size=64`)}" alt="" />`, Dashboard.userDecoUrl(acct.discord_deco))
-    : `<span class="acc-fallback">${App.escapeHtml(String(acctName).slice(0, 1).toUpperCase())}</span>`;
   topbar.innerHTML = `
     <div class="dash-mobile-bar" aria-label="Navigation mobile">
       <button class="dash-mobile-navbtn" id="d-mobile-menu" type="button" aria-label="Ouvrir le menu principal" aria-expanded="false">${App.glyphe('menu', { taille: 26 })}</button>
@@ -1733,29 +1719,8 @@ Dashboard.renderTopbar = (topbar, discordGuilds) => {
         <button class="dash-iconbtn" id="d-accent" data-tip="Couleur du tableau de bord" aria-label="Choisir la couleur du tableau de bord" aria-controls="dash-accent-pop" aria-expanded="false"><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3.6a8.4 8.4 0 0 0 0 16.8c1.4 0 2-.9 2-1.9s-.7-1.6-.7-2.4c0-1 .8-1.7 1.9-1.7h1.7a3.5 3.5 0 0 0 3.5-3.6A8.3 8.3 0 0 0 12 3.6Z"/><circle cx="8.2" cy="9.2" r="1.1"/><circle cx="12.6" cy="7.2" r="1.1"/><circle cx="16.6" cy="9.8" r="1.1"/></svg></button>
       </div>
       ${needsInvite ? `<button class="dash-btn" id="d-invite2" aria-label="Ajouter le bot au serveur">Ajouter le bot</button>` : ''}
-      <div class="dash-bot-chip" title="${App.escapeHtml(bot.bot_username || bot.name)}" aria-label="${App.escapeHtml(bot.name)}">
-        ${bot.avatar_url ? `<img src="${App.escapeHtml(bot.avatar_url)}" alt="Avatar de ${App.escapeHtml(bot.name)}" data-fb-text="${App.escapeHtml(bot.name || 'Hoxera')}" />` : '<span class="chip-fallback" aria-hidden="true">🤖</span>'}
-        <div class="chip-txt">
-          <b>${App.escapeHtml(bot.name)}</b>
-          <span class="${bot.online ? 'on' : 'off'}">${bot.online ? '● En ligne' : '● Hors ligne'}</span>
-        </div>
-      </div>
-      <div class="dash-account-chip" title="Compte connecté au tableau de bord">
-        ${acctAvatar}
-        <div class="chip-txt"><b>${App.escapeHtml(acctName)}</b><small>Compte Discord</small></div>
-        <button class="dash-iconbtn" id="d-logout" data-tip="Déconnexion" aria-label="Se déconnecter du tableau de bord"><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.4 20.4H5.6a2 2 0 0 1-2-2V5.6a2 2 0 0 1 2-2h3.8"/><path d="M15.6 16.8 20.4 12l-4.8-4.8"/><path d="M20.4 12H9.4"/></g></svg></button>
-      </div>
     </div>
   `;
-  // v258 : badge du compte connecté (photo, pseudo, déconnexion) dans la
-  // barre d'actions — sur PC elle reste visible ; sur mobile le tiroir garde
-  // son propre bloc compte.
-  const logoutBtn = topbar.querySelector('#d-logout');
-  if (logoutBtn) logoutBtn.onclick = async () => {
-    await App.api('/auth/logout', { method: 'POST' }).catch(() => {});
-    location.hash = '#/';
-    location.reload();
-  };
 
   // Sur mobile la sidebar est masquée : le sélecteur de serveur vit ici
   const mobilePick = Dashboard.serverPicker();
@@ -1787,7 +1752,7 @@ Dashboard.renderTopbar = (topbar, discordGuilds) => {
       <aside class="dash-mobile-drawer dash-mobile-site-drawer" id="dash-mobile-site-drawer" hidden aria-label="Menu principal">
         <div class="dash-mobile-drawer-head"><b>Menu ${App.escapeHtml((Dashboard.state.bot && Dashboard.state.bot.name) ? Dashboard.state.bot.name : 'Hoxera')}</b><button class="dash-mobile-close" id="d-mobile-site-close" type="button" aria-label="Fermer le menu">×</button></div>
         <nav class="dash-mobile-site-links">
-          <button type="button" data-mobile-home><span>⌂</span>Accueil</button>
+          <button type="button" data-mobile-home><span>${Dashboard.svgIcone('overview', 16)}</span>Accueil</button>
           <button type="button" data-mobile-open-modules><span>${App.glyphe('grille', { taille: 16 })}</span>Serveurs et modules</button>
           ${mobileUser.is_admin ? '<button type="button" data-mobile-admin><span><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4.4 18.2h15.2M5 17.6 3.6 8.4l4.5 3.3L12 5.2l3.9 6.5 4.5-3.3-1.4 9.2"/></svg></span>Administration globale</button>' : ''}
         </nav>
@@ -1844,7 +1809,7 @@ Dashboard.renderTopbar = (topbar, discordGuilds) => {
       };
       moduleRail.appendChild(item);
     });
-    moduleList.innerHTML = `<div class="dash-mobile-current-server"><small>Serveur sélectionné</small><b>${App.escapeHtml(currentGuild ? currentGuild.name : 'Choisissez un serveur')}</b></div>`;
+    moduleList.innerHTML = `<div class="dash-mobile-current-server"><small>Serveur actif</small><b>${App.escapeHtml(currentGuild ? currentGuild.name : 'Choisissez un serveur')}</b></div>`;
     if (!currentGuild) {
       moduleList.appendChild(App.el('<div class="dash-mobile-module-empty">Sélectionnez un serveur à gauche.</div>'));
       return;
@@ -2073,7 +2038,8 @@ Dashboard.header = (content, icon, title, sub) => {
   const isBotScope = ['commands', 'modules', 'health', 'botsettings', 'help'].includes(Dashboard.state.module);
   const isGuildScope = Boolean(Dashboard.state.guildId) && !isBotScope;
   const bot = Dashboard.state.bot || {};
-  const statusLabel = bot.online === false ? 'Hoxera hors ligne' : 'Hoxera en ligne';
+  const botName = bot.name || 'Hoxera';
+  const statusLabel = bot.online === false ? `${botName} hors ligne` : `${botName} en ligne`;
   const statusClass = bot.online === false ? 'is-offline' : 'is-online';
   const canGoBack = Dashboard.state.module !== 'overview' && Array.isArray(Dashboard.state.moduleHistory) && Dashboard.state.moduleHistory.length > 0;
   const header = App.el(`
@@ -2089,8 +2055,8 @@ Dashboard.header = (content, icon, title, sub) => {
           const famille = meta && Dashboard.CATEGORY_LABEL[meta.cat];
           return famille ? `<span class="module-cat">${App.escapeHtml(famille)}</span>` : '';
         })()}
-        <span class="module-scope"><span class="module-scope-dot ${statusClass}"></span>${isGuildScope ? 'Serveur sélectionné' : 'Configuration globale'}</span>
-        <span class="module-status ${statusClass}">${statusLabel}</span>
+        <span class="module-scope">${isGuildScope ? 'Serveur sélectionné' : 'Configuration globale'}</span>
+        <span class="module-status ${statusClass}">${App.escapeHtml(statusLabel)}</span>
       </div>
     </div>
   `);
@@ -2579,10 +2545,11 @@ Dashboard.layoutSettingRows = (root) => {
 // ---------- Vue d'ensemble ----------
 Dashboard.renderers.overview = async (content, data) => {
   const { bot, guildId } = Dashboard.state;
+  const botName = (bot && bot.name) || 'Hoxera';
   const g = data.guild || { name: 'Serveur', members: 0 };
   const ts = data.tickets_stats || { total: 0, open: 0 };
   ts.open = Dashboard.nombre(ts.open); ts.total = Dashboard.nombre(ts.total);
-  const root = Dashboard.header(content, '⌂', 'Tableau de bord', `Gestion de ${App.escapeHtml(g.name)} · ${g.members} membres · Hoxera`);
+  const root = Dashboard.header(content, '⌂', 'Tableau de bord', `${App.escapeHtml(g.name)} · ${g.members} membres`);
   const workspace = App.el('<div class="ov-workspace ov-draft-home"></div>');
   root.appendChild(workspace);
 
@@ -2591,7 +2558,7 @@ Dashboard.renderers.overview = async (content, data) => {
   const serverInitial = String(g.name || '?').trim().slice(0, 1).toUpperCase() || '?';
   const serverIcon = g.icon || g.icon_url || '';
   const serverBanner = g.banner || '';
-  const statusText = bot.online === false ? 'Hoxera est hors ligne' : 'Hoxera est opérationnel';
+  const statusText = bot.online === false ? `${botName} hors ligne` : `${botName} en ligne`;
   const statusClass = bot.online === false ? 'is-offline' : 'is-online';
   // Stats riches du serveur (bannière, boosts, salons, rôles, création)
   const createdLabel = g.createdAt
@@ -2613,12 +2580,11 @@ Dashboard.renderers.overview = async (content, data) => {
           : `<span class="ov-server-avatar fallback">${App.escapeHtml(serverInitial)}</span>`}
         <div class="ov-intro-copy">
           <span class="ov-eyebrow">${greeting}${pseudo ? ', ' + App.escapeHtml(pseudo) : ''}</span>
-          <h2>Bienvenue dans votre espace de gestion</h2>
-          <p>${App.escapeHtml(g.name)}${g.description ? ` · ${App.escapeHtml(g.description)}` : ` · ${App.escapeHtml(String(g.members || 0))} membres · tous les réglages d’Hoxera au même endroit.`}</p>
+          <h2>${App.escapeHtml(g.name)}</h2>
+          <p>${g.description ? App.escapeHtml(g.description) : `${App.escapeHtml(String(g.members || 0))} membres · réglages de ${App.escapeHtml(botName)}.`}</p>
         </div>
       </div>
       <div class="ov-intro-health ${statusClass}">
-        <span class="ov-health-dot ${statusClass}"></span>
         <div><b>${App.escapeHtml(statusText)}</b></div>
         <button class="ov-welcome-settings" data-go="server" type="button">Réglages <span>→</span></button>
       </div>
@@ -2651,7 +2617,7 @@ Dashboard.renderers.overview = async (content, data) => {
     <section class="ov-config-panel ov-checklist-card">
       <div class="ov-section-heading"><b>Configuration du serveur</b><span>${App.pluriel(doneCount, 'étape terminée', 'étapes terminées')} sur ${checklist.length || 0}</span></div>
       <div class="ov-progress-head">
-        <div class="ov-progress-copy"><b>${pct === 100 ? 'Serveur prêt' : 'Progression de la configuration'}</b><span>Les éléments importants de votre installation Hoxera</span></div>
+        <div class="ov-progress-copy"><b>${pct === 100 ? 'Serveur prêt' : 'Progression de la configuration'}</b><span>Étapes recommandées</span></div>
         <strong>${pct}%</strong>
       </div>
       <div class="ov-progress-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Progression de la configuration"><div class="ov-progress-value" style="width:${pct}%"></div></div>
@@ -2663,7 +2629,7 @@ Dashboard.renderers.overview = async (content, data) => {
     const row = App.el(`
       <button class="ov-config-row check-item ${item.done ? 'done' : ''}" type="button">
         <span class="ov-config-check">${item.done ? '✓' : '○'}</span>
-        <span class="ov-config-copy"><b>${App.escapeHtml(item.label)}</b><small>${item.done ? 'Configuration active · Configurer →' : 'À configurer · Configurer →'}</small></span>
+        <span class="ov-config-copy"><b>${App.escapeHtml(item.label)}</b><small>${item.done ? 'Actif' : 'À régler'}</small></span>
         <span class="ov-config-arrow">→</span>
       </button>`);
     row.onclick = () => Dashboard.setModule(item.module);
@@ -2721,7 +2687,7 @@ Dashboard.renderers.overview = async (content, data) => {
       const { items } = await App.api(`/bots/${bot.id}/guilds/${guildId}/activity`);
       feedList.innerHTML = '';
       if (!items.length) {
-        feedList.appendChild(App.el('<div class="ov-feed-empty">Le flux se remplira dès que Hoxera agit.</div>'));
+        feedList.appendChild(App.el(`<div class="ov-feed-empty">Le flux s’affichera dès la première action de ${App.escapeHtml(botName)}.</div>`));
         return;
       }
       items.forEach((item) => feedList.appendChild(App.el(`<div class="feed-item"><span class="feed-emoji">${item.emoji || '•'}</span><span class="feed-text">${App.escapeHtml(item.text)}</span><span class="feed-time">${relTime(item.created_at)}</span></div>`)));
@@ -2749,7 +2715,7 @@ Dashboard.renderers.overview = async (content, data) => {
   }
 
   workspace.appendChild(columns);
-  const moduleSection = App.el('<section class="ov-module-section"><div class="ov-section-heading"><b>Modules du serveur</b><span>Choisissez une fonctionnalité à configurer</span></div><div class="dash-grid ov-module-grid"></div></section>');
+  const moduleSection = App.el('<section class="ov-module-section"><div class="ov-section-heading"><b>Modules du serveur</b><span>Accès direct aux réglages</span></div><div class="dash-grid ov-module-grid"></div></section>');
   const grid = moduleSection.querySelector('.ov-module-grid');
   // Une carte par module du catalogue, rangée par famille : accroche courte,
   // émoticône dessinée pour le module et un seul verbe d'action.
@@ -5726,7 +5692,7 @@ const c = Dashboard.card(root, 'Panneaux', 'Envoyez-les sur Discord avec /roles 
     const modeLabel = m.mode === 'buttons' ? 'Boutons' : 'Menu déroulant';
     const sent = !!m.message_id;
     const status = sent
-      ? '<span style="color:var(--d-success,#57F287)">● déjà envoyé · se met à jour sur place</span>'
+      ? '<span style="color:var(--d-success,#57F287)">déjà envoyé · se met à jour sur place</span>'
       : '<span style="color:var(--d-dim)">pas encore envoyé</span>';
     const row = App.el(`
       <div style="display:flex;align-items:center;gap:10px;border:1px solid var(--d-border);border-radius:8px;padding:10px 14px;margin-bottom:8px">
@@ -7946,7 +7912,7 @@ Dashboard.renderers.modules = async (content) => {
           <label class="switch" aria-label="Module ${App.escapeHtml(m.label)}"><input type="checkbox" ${on ? 'checked' : ''} /><span class="slider"></span></label>
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap">
-          <span class="dash-badge ${on ? 'ok' : 'bad'}">${on ? '● Activé' : '○ Désactivé'}</span>
+          <span class="dash-badge ${on ? 'ok' : 'bad'}">${on ? 'Activé' : 'Désactivé'}</span>
           <span style="color:var(--d-dim);font-size:12px;font-weight:650">${count} commande${count > 1 ? 's' : ''}</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${cmds.map((c) => `<span class="dash-badge">${App.escapeHtml(bot.prefix)}${App.escapeHtml(c.name)}</span>`).join('')}</div>
@@ -7959,7 +7925,7 @@ Dashboard.renderers.modules = async (content) => {
         const badge = card.querySelector('.dash-badge.ok, .dash-badge.bad');
         if (badge) {
           badge.className = 'dash-badge ' + (e.target.checked ? 'ok' : 'bad');
-          badge.textContent = e.target.checked ? '● Activé' : '○ Désactivé';
+          badge.textContent = e.target.checked ? 'Activé' : 'Désactivé';
         }
       } catch (err) { App.toast(err.message, 'error'); e.target.checked = !e.target.checked; }
     };

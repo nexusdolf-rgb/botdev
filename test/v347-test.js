@@ -45,7 +45,7 @@ for (const id of ['t-send', 'tm-send', 'adv-send', 'tp-save', 'mp-save', 't-chan
 check('envoi bouton / menu séparés', chunk.includes("mode: 'button'") && chunk.includes("mode: 'menu'"));
 check('menus extra toujours là', chunk.includes('Autres panneaux menu') && chunk.includes('openTicketMenuModal'));
 check('advanced-tickets toujours utilisé', chunk.includes('/advanced-tickets'));
-check('Control Center sidebar', dash.includes('<span>Control Center</span>'));
+check('Gestion du bot sidebar', dash.includes('<span>Gestion du bot</span>'));
 check('badges v110', dash.includes('Inviter le bot') && dash.includes('Configurer'));
 
 console.log('— 4. Sélecteurs + textes modules —');

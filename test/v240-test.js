@@ -360,7 +360,6 @@ async function main() {
       src(fichier).includes(attendu));
   }
   for (const attendu of [
-    'Bienvenue dans votre espace de gestion',
     'Choisissez un serveur',
     'Votre serveur en bref',
     // v377 — l'aperçu de bienvenue reprend l'intitulé RÉEL du panneau
