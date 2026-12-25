@@ -50,6 +50,42 @@ const platformMutationRateLimit = security.rateLimit({
   name: 'platform-admin', windowMs: 60000, max: 30,
   key: (req) => req.userId || req.ip,
 });
+const adminReadRateLimit = security.rateLimit({
+  name: 'platform-admin-read', windowMs: 60000, max: 120,
+  key: (req) => req.userId || req.ip,
+});
+
+function parsePositiveIntId(val) {
+  const n = Number(val);
+  return Number.isInteger(n) && n > 0 && n <= Number.MAX_SAFE_INTEGER ? n : 0;
+}
+
+function safeApiError(err, fallback = 'Opération impossible.') {
+  const raw = String((err && err.message) || err || '').trim();
+  if (!raw) return fallback;
+  if (/SQLITE_|ENOENT|EACCES|ECONNREFUSED|ETIMEDOUT|at\s+[A-Za-z0-9_$.]+\s+\(|\/home\/|\/tmp\/|\/app\/|C:\\|password|secret|token\s*=/i.test(raw)) {
+    return fallback;
+  }
+  return raw.split('\n')[0].slice(0, 200);
+}
+
+function isSafeExternalUrl(raw, { requireHttps = security.productionMode() } = {}) {
+  if (typeof raw !== 'string' || !raw || raw.length > 500) return false;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.username || parsed.password) return false;
+    if (requireHttps ? parsed.protocol !== 'https:' : !['http:', 'https:'].includes(parsed.protocol)) return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!host) return false;
+    if (security.productionMode()) {
+      if (host === 'localhost' || host === '::1' || host.endsWith('.local') || host.endsWith('.internal')) return false;
+      if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 // Envois réels de messages de test (bienvenue/départ) : limités pour éviter
 // qu'un compte compromis ne spamme les serveurs.
 const eventsTestRateLimit = security.rateLimit({ name: 'events-test', windowMs: 60000, max: 10 });
@@ -235,12 +271,12 @@ async function requireAuth(req, res, next) {
   const currentUser = store.users.findById(session.user_id);
   if (!currentUser) {
     store.sessions.destroy(token);
-    res.clearCookie(COOKIE);
+    res.clearCookie(COOKIE, security.clearCookieOptions(req));
     return res.status(401).json({ error: 'Session invalide' });
   }
   if (store.platformBans.isBanned(session.user_id)) {
     store.sessions.destroy(token);
-    res.clearCookie(COOKIE);
+    res.clearCookie(COOKIE, security.clearCookieOptions(req));
     return res.status(403).json({ error: 'Ce compte est banni d’Hoxera.' });
   }
   req.userId = session.user_id;
@@ -257,8 +293,13 @@ async function requireAuth(req, res, next) {
 router.post('/auth/logout', (req, res) => {
   const token = req.cookies[COOKIE];
   if (token) store.sessions.destroy(token);
-  res.clearCookie(COOKIE);
+  res.clearCookie(COOKIE, security.clearCookieOptions(req));
   res.json({ ok: true });
+});
+
+router.get('/auth/csrf', (req, res) => {
+  const token = security.ensureCsrfToken(req, res);
+  res.json({ csrfToken: token });
 });
 
 function isPlatformAdmin(user) {
@@ -286,6 +327,7 @@ function isPlatformAdmin(user) {
 
 router.get('/auth/me', requireAuth, (req, res) => {
   const user = store.users.findById(req.userId);
+  security.ensureCsrfToken(req, res);
   res.json({ user: { ...user, is_admin: isPlatformAdmin(user) } });
 });
 
@@ -341,16 +383,16 @@ router.get('/auth/discord/callback', oauthRateLimit, async (req, res) => {
   // erreur : rien à échanger, et le message doit le dire au lieu d'afficher
   // « la connexion a échoué » sans explication.
   if (refus) {
-    res.clearCookie('bd_oauth_state');
+    res.clearCookie('bd_oauth_state', security.clearCookieOptions(req));
     console.warn('[Hoxera] OAuth Discord : refus côté Discord —', String(refus).slice(0, 64));
     return res.redirect('/#/login?oauth=refus');
   }
   const stateCookie = req.cookies && req.cookies.bd_oauth_state;
   if (!code || !stateCookie || typeof state !== 'string' || !/^[a-f0-9]{32}$/i.test(state) || state !== stateCookie) {
-    res.clearCookie('bd_oauth_state');
+    res.clearCookie('bd_oauth_state', security.clearCookieOptions(req));
     return res.redirect('/#/login?oauth=error');
   }
-  res.clearCookie('bd_oauth_state');
+  res.clearCookie('bd_oauth_state', security.clearCookieOptions(req));
   const clientId = oauthClientId();
   const secret = process.env.DISCORD_CLIENT_SECRET || '';
   const redirectUri = oauthRedirectUri(req);
@@ -398,7 +440,7 @@ router.get('/auth/discord/callback', oauthRateLimit, async (req, res) => {
       if (current && !current.discord_id) {
         user = { id: current.id };
       } else {
-        const userId = store.users.create(`discord:${me.id}@discord.botdev`, bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10), {
+        const userId = store.users.create(`discord:${me.id}@discord.botdev`, bcrypt.hashSync(crypto.randomBytes(32).toString('hex'), 12), {
           discord_id: me.id,
           discord_username: me.username,
           discord_avatar: me.avatar || '',
@@ -428,6 +470,7 @@ router.get('/auth/discord/callback', oauthRateLimit, async (req, res) => {
     });
     const session = store.sessions.create(user.id);
     setSessionCookie(req, res, session);
+    security.ensureCsrfToken(req, res);
     res.redirect('/#/dashboard?oauth=linked');
   } catch (e) {
     // Sans cette trace, un échec de connexion ne laissait aucune preuve dans
@@ -540,6 +583,8 @@ router.get('/discord/guilds', requireAuth, async (req, res) => {
 function requireAdmin(req, res, next) {
   const user = req.currentUser || store.users.findById(req.userId);
   if (!user || !isPlatformAdmin(user)) return res.status(403).json({ error: 'Réservé à l\'administrateur de la plateforme.' });
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex, nofollow');
   req.isPlatformAdmin = true;
   next();
 }
@@ -606,6 +651,9 @@ router.get('/bots', requireAuth, (req, res) => {
 });
 
 router.post('/bots', requireAuth, (req, res) => {
+  if (security.productionMode() && !req.isPlatformAdmin) {
+    return res.status(403).json({ error: 'Réservé à l\'administrateur de la plateforme.' });
+  }
   const { name, token, client_id, prefix } = req.body || {};
   if (!name || !token) return res.status(400).json({ error: 'Nom et token requis' });
   const id = store.bots.create({
@@ -670,10 +718,10 @@ router.post('/bots/:id/stop', requireAuth, async (req, res) => {
 });
 
 function friendlyErr(err) {
-  const msg = String(err.message || err);
+  const msg = String((err && err.message) || err || '');
   if (msg.toLowerCase().includes('token') || msg.toLowerCase().includes('invalid')) return 'Token invalide. Vérifiez-le dans le portail développeur Discord.';
   if (msg.includes('intents')) return 'Activez les intents "MESSAGE CONTENT" et "SERVER MEMBERS" dans le portail développeur Discord.';
-  return msg.slice(0, 300);
+  return safeApiError(err, 'Connexion au bot impossible.');
 }
 
 // ---------------------- Commandes ----------------------
@@ -794,7 +842,7 @@ router.get('/bots/:id/commands/status', requireAuth, async (req, res) => {
       };
     }
   } catch (e) {
-    out.error = 'Lecture refusée par Discord : ' + (e.message || 'erreur inconnue');
+    out.error = 'Lecture refusée par Discord : ' + safeApiError(e, 'erreur inconnue');
   }
   return res.json(out);
 });
@@ -810,7 +858,7 @@ router.post('/bots/:id/commands/resync', requireAuth, async (req, res) => {
     await botManager.syncGlobalCommands(bot.id);
     return res.json({ ok: true, count: botManager.desiredCommandPayloads(bot.id).slice(0, 90).length });
   } catch (e) {
-    return res.status(502).json({ error: 'Synchronisation refusée par Discord : ' + (e.message || 'erreur inconnue') });
+    return res.status(502).json({ error: 'Synchronisation refusée par Discord : ' + safeApiError(e, 'erreur inconnue') });
   }
 });
 
@@ -1458,7 +1506,9 @@ router.get('/bots/:id/guilds/:guildId/backups/:bid/export', requireAuth, async (
   const bk = require('./discord/backup');
   const backup = bk.get(req.params.guildId, req.params.bid);
   if (!backup) return res.status(404).json({ error: 'Sauvegarde introuvable.' });
-  res.setHeader('Content-Disposition', `attachment; filename="hoxera-backup-${req.params.guildId}-${backup.id}.json"`);
+  const safeGuild = String(req.params.guildId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 30) || 'guild';
+  const safeBid = String(backup.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'backup';
+  res.setHeader('Content-Disposition', `attachment; filename="hoxera-backup-${safeGuild}-${safeBid}.json"`);
   res.json(backup);
 });
 
@@ -1547,8 +1597,32 @@ router.put('/bots/:id/guilds/:guildId/shop', requireAuth, async (req, res) => {
   const bot = getAnyBot(req, res);
   if (!bot) return;
   if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
-  const items = Array.isArray(req.body.items) ? req.body.items.filter((i) => i && i.name && i.role).slice(0, 50) : [];
-  store.shop.replace(bot.id, req.params.guildId, items);
+  const rawItems = req.body && req.body.items;
+  if (!Array.isArray(rawItems)) return res.status(400).json({ error: 'Liste d\'articles invalide.' });
+  const cleaned = [];
+  const seenNames = new Set();
+  for (const raw of rawItems.slice(0, 50)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const name = String(raw.name || '').trim().slice(0, 80);
+    const role = String(raw.role || '').trim().slice(0, 100);
+    if (!name && !role) continue;
+    if (!name || !role) return res.status(400).json({ error: 'Chaque article doit avoir un nom et un rôle.' });
+    const key = name.toLowerCase();
+    if (seenNames.has(key)) return res.status(400).json({ error: `Doublon d'article : « ${name} ».` });
+    seenNames.add(key);
+    const price = Number(raw.price);
+    if (!Number.isSafeInteger(price) || price < 1 || price > 1_000_000_000) {
+      return res.status(400).json({ error: `Prix invalide pour « ${name} » (entier positif entre 1 et 1 000 000 000).` });
+    }
+    cleaned.push({
+      name,
+      description: String(raw.description || '').trim().slice(0, 200),
+      price,
+      role,
+      emoji: safeEmojiWeb(raw.emoji) || '🛒',
+    });
+  }
+  store.shop.replace(bot.id, req.params.guildId, cleaned);
   res.json({ ok: true, items: store.shop.all(bot.id, req.params.guildId) });
 });
 
@@ -1560,11 +1634,36 @@ router.get('/bots/:id/guilds/:guildId/suggestions', requireAuth, async (req, res
   res.json({ suggestions: store.suggestions.all(bot.id, req.params.guildId) });
 });
 
+// ⚙️ Configuration des suggestions (v198) : salon, couleur, ping, 👎, salon des approuvées
+router.put('/bots/:id/guilds/:guildId/suggestions/config', requireAuth, async (req, res) => {
+  const bot = getAnyBot(req, res);
+  if (!bot) return;
+  if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
+  const b = req.body || {};
+  store.guildSettings.set(bot.id, req.params.guildId, {
+    suggestion_channel: String(b.channel || '').slice(0, 100),
+    suggestion_color: /^#[0-9a-fA-F]{6}$/.test(String(b.color || '')) ? String(b.color) : '',
+    suggestion_ping_role: String(b.ping_role || '').slice(0, 100),
+    suggestion_downvotes: (b.downvotes === 0 || b.downvotes === false) ? 0 : 1,
+    suggestion_approve_channel: String(b.approve_channel || '').slice(0, 100),
+    suggestion_anon: (b.anon === 1 || b.anon === true || b.anon === '1') ? 1 : 0,
+  });
+  res.json({ ok: true });
+});
+
 router.put('/bots/:id/guilds/:guildId/suggestions/:sid', requireAuth, async (req, res) => {
   const bot = getAnyBot(req, res);
   if (!bot) return;
   if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
-  store.suggestions.setStatus(Number(req.params.sid), req.body.status);
+  const sid = parsePositiveIntId(req.params.sid);
+  if (!sid) return res.status(400).json({ error: 'Identifiant invalide.' });
+  const status = String((req.body || {}).status || '');
+  if (!['pending', 'approved', 'denied', 'discussion'].includes(status)) {
+    return res.status(400).json({ error: 'Statut invalide.' });
+  }
+  if (!store.suggestions.setStatusForGuild(sid, bot.id, req.params.guildId, status)) {
+    return res.status(404).json({ error: 'Suggestion introuvable.' });
+  }
   res.json({ ok: true });
 });
 
@@ -1599,8 +1698,10 @@ router.post('/bots/:id/guilds/:guildId/giveaways/:gid/end', requireAuth, async (
   const bot = getAnyBot(req, res);
   if (!bot) return;
   if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
-  const g = store.giveaways.get(Number(req.params.gid));
-  if (!g || g.bot_id !== bot.id) return res.status(404).json({ error: 'Giveaway introuvable.' });
+  const gid = parsePositiveIntId(req.params.gid);
+  if (!gid) return res.status(400).json({ error: 'Identifiant invalide.' });
+  const g = store.giveaways.get(gid);
+  if (!g || g.bot_id !== bot.id || String(g.guild_id) !== String(req.params.guildId)) return res.status(404).json({ error: 'Giveaway introuvable.' });
   const entry = botManager.clients.get(bot.id);
   if (!entry || !entry.client.isReady()) return res.status(400).json({ error: 'Le bot doit être en ligne.' });
   const giveaway = require('./discord/giveaway');
@@ -1675,7 +1776,11 @@ router.delete('/bots/:id/guilds/:guildId/temproles/:rid', requireAuth, async (re
   const bot = getAnyBot(req, res);
   if (!bot) return;
   if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
-  store.tempRoles.remove(Number(req.params.rid));
+  const rid = parsePositiveIntId(req.params.rid);
+  if (!rid) return res.status(400).json({ error: 'Identifiant invalide.' });
+  if (!store.tempRoles.removeForGuild(rid, bot.id, req.params.guildId)) {
+    return res.status(404).json({ error: 'Rôle temporaire introuvable.' });
+  }
   res.json({ ok: true });
 });
 
@@ -2106,7 +2211,7 @@ router.post('/bots/:id/guilds/:guildId/events/:type/test', requireAuth, eventsTe
     else await events.runLeaveEvent(bot.id, member, { test: true });
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e).slice(0, 200) });
+    res.status(500).json({ error: safeApiError(e, 'Test d\'événement impossible.') });
   }
 });
 
@@ -2288,6 +2393,8 @@ router.post('/bots/:id/guilds/:guildId/events', requireAuth, async (req, res) =>
   if (!bot) return;
   if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
   const { title, description, starts_at, channel_id, ping_role } = req.body || {};
+  const cleanTitle = String(title || '').trim().slice(0, 100);
+  if (!cleanTitle) return res.status(400).json({ error: 'Titre requis.' });
   const tz = (store.guildSettings.get(bot.id, req.params.guildId) || {}).timezone || 'Europe/Paris';
   const { parseWhen } = require('./discord/guildEvents');
   let startsAt = parseInt(starts_at, 10) || 0;
@@ -2295,7 +2402,7 @@ router.post('/bots/:id/guilds/:guildId/events', requireAuth, async (req, res) =>
   if (!startsAt || startsAt <= Date.now()) return res.status(400).json({ error: 'Date invalide ou passée.' });
   if (store.guildEvents.all(bot.id, req.params.guildId).length >= 50) return res.status(400).json({ error: 'Limite : 50 événements par serveur.' });
   const id = store.guildEvents.add(bot.id, req.params.guildId, {
-    title: String(title || '').slice(0, 100),
+    title: cleanTitle,
     description: String(description || '').slice(0, 1000),
     starts_at: startsAt,
     channel_id: String(channel_id || '').slice(0, 40),
@@ -2320,7 +2427,11 @@ router.delete('/bots/:id/guilds/:guildId/events/:eid', requireAuth, async (req, 
   const bot = getAnyBot(req, res);
   if (!bot) return;
   if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
-  store.guildEvents.remove(Number(req.params.eid));
+  const eid = parsePositiveIntId(req.params.eid);
+  if (!eid) return res.status(400).json({ error: 'Identifiant invalide.' });
+  if (!store.guildEvents.removeForGuild(eid, bot.id, req.params.guildId)) {
+    return res.status(404).json({ error: 'Événement introuvable.' });
+  }
   res.json({ ok: true });
 });
 
@@ -2513,7 +2624,7 @@ router.post('/bots/:id/guilds/:guildId/antinuke/simulate', requireAuth, async (r
     });
     res.json({ ok: true, sent: true, channel: 'journal' });
   } catch (e) {
-    res.json({ ok: true, sent: false, error: e.message });
+    res.json({ ok: true, sent: false, error: safeApiError(e, 'Envoi du journal impossible.') });
   }
 });
 
@@ -2638,12 +2749,12 @@ router.post('/bots/:id/guilds/:guildId/automod/test', requireAuth, async (req, r
       if (!words.length) return res.json({ ok: true, type, acted: false, reason: '', hint: 'no_words' });
       content = `voici un test ${words[0]}`;
     }
-    const sent = await channel.send({ content }).catch((e) => ({ sendError: e.message }));
+    const sent = await channel.send({ content }).catch((e) => ({ sendError: safeApiError(e, 'Permissions insuffisantes.') }));
     if (sent && sent.sendError) return res.status(500).json({ error: `Envoi impossible : ${sent.sendError}` });
     const r = await runAutomod(bot.id, sent, { force: true, noDm: true }).catch(() => ({ acted: false }));
     return res.json({ ok: true, type, acted: !!r.acted, reason: r.reason || '', deleted: !!r.deleted });
   } catch (e) {
-    return res.status(500).json({ error: `Test échoué : ${(e && e.message) || e}` });
+    return res.status(500).json({ error: safeApiError(e, 'Test Auto-Mod impossible.') });
   }
 });
 
@@ -3237,8 +3348,10 @@ router.post('/bots/:id/guilds/:guildId/members/coins', requireAuth, async (req, 
   const guildId = req.params.guildId;
   if (!(await userCanManageGuild(req, guildId))) return res.status(403).json({ error: 'Permission refusée.' });
   const { user_id, amount } = req.body || {};
-  const amt = parseInt(amount, 10);
-  if (!user_id || !amt || amt < -1000000 || amt > 1000000) return res.status(400).json({ error: 'Membre ou montant invalide.' });
+  const amt = Number(amount);
+  if (!user_id || typeof user_id !== 'string' || !Number.isInteger(amt) || amt === 0 || amt < -1000000 || amt > 1000000) {
+    return res.status(400).json({ error: 'Membre ou montant invalide.' });
+  }
   store.economy.ensure(bot.id, guildId, user_id);
   store.economy.add(bot.id, guildId, user_id, amt);
   const row = store.economy.get(bot.id, guildId, user_id);
@@ -3265,7 +3378,7 @@ router.post('/bots/:id/guilds/:guildId/members/role', requireAuth, async (req, r
     membersCache.clear();
     res.json({ ok: true });
   } catch (e) {
-    res.status(400).json({ error: `Impossible (${e.message.slice(0, 120)})` });
+    res.status(400).json({ error: `Impossible (${safeApiError(e, 'permissions insuffisantes').slice(0, 120)})` });
   }
 });
 
@@ -3286,7 +3399,7 @@ router.post('/bots/:id/guilds/:guildId/members/kick', requireAuth, async (req, r
     membersCache.clear();
     res.json({ ok: true });
   } catch (e) {
-    res.status(400).json({ error: `Impossible (${e.message.slice(0, 120)})` });
+    res.status(400).json({ error: `Impossible (${safeApiError(e, 'permissions insuffisantes').slice(0, 120)})` });
   }
 });
 
@@ -3335,24 +3448,11 @@ router.delete('/bots/:id/guilds/:guildId/suggestions/:sid', requireAuth, async (
   const bot = getAnyBot(req, res);
   if (!bot) return;
   if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
-  store.suggestions.remove(Number(req.params.sid));
-  res.json({ ok: true });
-});
-
-// ⚙️ Configuration des suggestions (v198) : salon, couleur, ping, 👎, salon des approuvées
-router.put('/bots/:id/guilds/:guildId/suggestions/config', requireAuth, async (req, res) => {
-  const bot = getAnyBot(req, res);
-  if (!bot) return;
-  if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
-  const b = req.body || {};
-  store.guildSettings.set(bot.id, req.params.guildId, {
-    suggestion_channel: String(b.channel || '').slice(0, 100),
-    suggestion_color: /^#[0-9a-fA-F]{6}$/.test(String(b.color || '')) ? String(b.color) : '',
-    suggestion_ping_role: String(b.ping_role || '').slice(0, 100),
-    suggestion_downvotes: (b.downvotes === 0 || b.downvotes === false) ? 0 : 1,
-    suggestion_approve_channel: String(b.approve_channel || '').slice(0, 100),
-    suggestion_anon: (b.anon === 1 || b.anon === true || b.anon === '1') ? 1 : 0,
-  });
+  const sid = parsePositiveIntId(req.params.sid);
+  if (!sid) return res.status(400).json({ error: 'Identifiant invalide.' });
+  if (!store.suggestions.removeForGuild(sid, bot.id, req.params.guildId)) {
+    return res.status(404).json({ error: 'Suggestion introuvable.' });
+  }
   res.json({ ok: true });
 });
 
@@ -3551,8 +3651,10 @@ router.post('/bots/:id/guilds/:guildId/embed-templates', requireAuth, async (req
   const bot = getAnyBot(req, res);
   if (!bot) return;
   if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
+  const tplName = String((req.body || {}).name || '').trim().slice(0, 80);
+  if (!tplName) return res.status(400).json({ error: 'Nom du modèle requis.' });
   const payload = sanitizeEmbedPayload(req.body || {});
-  store.embedTemplates.add(bot.id, req.params.guildId, (req.body || {}).name, payload);
+  store.embedTemplates.add(bot.id, req.params.guildId, tplName, payload);
   res.json({ ok: true });
 });
 
@@ -3560,7 +3662,10 @@ router.delete('/bots/:id/guilds/:guildId/embed-templates/:tid', requireAuth, asy
   const bot = getAnyBot(req, res);
   if (!bot) return;
   if (!(await userCanManageGuild(req, req.params.guildId))) return res.status(403).json({ error: 'Permission refusée.' });
-  store.embedTemplates.remove(Number(req.params.tid) || 0, bot.id, req.params.guildId);
+  const tid = parsePositiveIntId(req.params.tid);
+  if (!tid) return res.status(400).json({ error: 'Identifiant invalide.' });
+  const r = store.embedTemplates.remove(tid, bot.id, req.params.guildId);
+  if (!r || !r.changes) return res.status(404).json({ error: 'Modèle introuvable.' });
   res.json({ ok: true });
 });
 
@@ -3606,7 +3711,7 @@ router.post('/bots/:id/guilds/:guildId/voicetemp/panel', requireAuth, async (req
     const messageId = await require('./discord/extra').sendVtPanel(bot.id, guild, channelId);
     res.json({ ok: true, message: messageId });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e).slice(0, 200) });
+    res.status(500).json({ error: safeApiError(e, 'Envoi du panneau vocal impossible.') });
   }
 });
 
@@ -3628,7 +3733,7 @@ router.post('/bots/:id/guilds/:guildId/voicetemp/emotes', requireAuth, async (re
     const created = await extra.installVtEmotesApp(entry.client);
     res.json({ ok: true, created, application: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e).slice(0, 200) });
+    res.status(500).json({ error: safeApiError(e, 'Installation des émojis impossible.') });
   }
 });
 
@@ -3662,22 +3767,22 @@ router.put('/bots/:id/guilds/:guildId/applications', requireAuth, async (req, re
 // ============================================================
 // Hoxera 2.0 — Sauvegarde : lancer maintenant + dernière sauvegarde
 // ============================================================
-router.post('/backup/now', requireAuth, platformMutationRateLimit, async (req, res) => {
-  const user = store.users.findById(req.userId);
-  if (!isPlatformAdmin(user)) return res.status(403).json({ error: 'Réservé au fondateur.' });
+router.post('/backup/now', requireAuth, requireAdmin, platformMutationRateLimit, async (req, res) => {
   const backup = require('./backup');
   if (!backup.enabled()) return res.status(400).json({ error: 'Sauvegarde non configurée (variables GitHub manquantes).' });
   try {
     const saved = await backup.upload(store.db);
     if (!saved) return res.status(503).json({ error: 'Sauvegarde non effectuée : la dernière sauvegarde valide est conservée.' });
-    store.settings.set('last_backup', new Date().toISOString());
-    res.json({ ok: true, at: new Date().toISOString() });
+    const at = new Date().toISOString();
+    store.settings.set('last_backup', at);
+    store.platformAudit.add(req.userId, 0, 'backup_now', 'Sauvegarde manuelle déclenchée.');
+    res.json({ ok: true, at });
   } catch (e) {
-    res.status(500).json({ error: e.message.slice(0, 200) });
+    res.status(500).json({ error: safeApiError(e, 'Sauvegarde impossible.') });
   }
 });
 
-router.get('/backup/status', requireAuth, (req, res) => {
+router.get('/backup/status', requireAuth, requireAdmin, adminReadRateLimit, (req, res) => {
   const backup = require('./backup');
   res.json({ enabled: backup.enabled(), repo: backup.repo(), branch: backup.branch(), last_backup: store.settings.get('last_backup') });
 });
@@ -3718,7 +3823,7 @@ router.post('/bots/:id/guilds/:guildId/lockdown', requireAuth, async (req, res) 
 });
 
 // ---------------------- Statut de la sauvegarde automatique ----------------------
-router.get('/status/backup', requireAuth, (req, res) => {
+router.get('/status/backup', requireAuth, requireAdmin, adminReadRateLimit, (req, res) => {
   const backup = require('./backup');
   res.json({ enabled: backup.enabled(), repo: backup.repo(), branch: backup.branch() });
 });
@@ -4031,7 +4136,7 @@ function adminTarget(req, res) {
   return { targetId, target };
 }
 
-router.get('/admin/stats', requireAuth, requireAdmin, (req, res) => {
+router.get('/admin/stats', requireAuth, requireAdmin, adminReadRateLimit, (req, res) => {
   const users = store.db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
   const linked = store.db.prepare("SELECT COUNT(*) AS n FROM users WHERE discord_id IS NOT NULL AND discord_id != ''").get().n;
   const banned = store.db.prepare('SELECT COUNT(*) AS n FROM platform_bans').get().n;
@@ -4051,7 +4156,7 @@ router.get('/admin/stats', requireAuth, requireAdmin, (req, res) => {
   res.json({ users, linked, banned, bots, online, ...live, tickets, openTickets, suggestions, messages24h, lastBackup });
 });
 
-router.get('/admin/users', requireAuth, requireAdmin, (req, res) => {
+router.get('/admin/users', requireAuth, requireAdmin, adminReadRateLimit, (req, res) => {
   const q = String(req.query.q || '').trim();
   let rows;
   if (q) {
@@ -4103,7 +4208,7 @@ router.get('/admin/users', requireAuth, requireAdmin, (req, res) => {
   res.json({ users });
 });
 
-router.get('/admin/audit', requireAuth, requireAdmin, (req, res) => {
+router.get('/admin/audit', requireAuth, requireAdmin, adminReadRateLimit, (req, res) => {
   const actionFilter = String(req.query.action || '').trim();
   const rows = actionFilter
     ? store.db.prepare(`
@@ -4136,7 +4241,7 @@ router.get('/admin/audit', requireAuth, requireAdmin, (req, res) => {
 });
 
 // 🌍 Activité globale récente (tous serveurs, tous bots) — Hub fondateur v199
-router.get('/admin/activity', requireAuth, requireAdmin, (req, res) => {
+router.get('/admin/activity', requireAuth, requireAdmin, adminReadRateLimit, (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
   const rows = store.db.prepare('SELECT emoji, text, bot_id, guild_id, created_at FROM activity ORDER BY id DESC LIMIT ?').all(limit);
   // Noms des serveurs : map guildId -> nom (depuis les clients connectés)
@@ -4158,7 +4263,7 @@ router.get('/admin/activity', requireAuth, requireAdmin, (req, res) => {
 });
 
 // ⚙️ Réglages plateforme (fondateur) — v199
-router.get('/admin/settings', requireAuth, requireAdmin, (req, res) => {
+router.get('/admin/settings', requireAuth, requireAdmin, adminReadRateLimit, (req, res) => {
   res.json({
     public_url: store.settings.get('public_url') || '',
     profile_banner_url: store.settings.get('profile_banner_url') || '',
@@ -4171,19 +4276,24 @@ router.put('/admin/settings', requireAuth, requireAdmin, platformMutationRateLim
   const b = req.body || {};
   if (b.public_url !== undefined) {
     const v = String(b.public_url || '').trim().slice(0, 200);
-    if (v && !/^https?:\/\//.test(v)) return res.status(400).json({ error: 'URL publique invalide (doit commencer par http:// ou https://).' });
+    if (v && !isSafeExternalUrl(v)) {
+      return res.status(400).json({ error: 'URL publique invalide.' });
+    }
     store.settings.set('public_url', v);
   }
   if (b.profile_banner_url !== undefined) {
     const v = String(b.profile_banner_url || '').trim().slice(0, 500);
-    if (v && !/^https?:\/\//.test(v)) return res.status(400).json({ error: 'URL d\'image invalide (doit commencer par http:// ou https://).' });
+    if (v && !isSafeExternalUrl(v)) {
+      return res.status(400).json({ error: 'URL d\'image invalide.' });
+    }
     store.settings.set('profile_banner_url', v);
   }
+  store.platformAudit.add(req.userId, 0, 'update_settings', 'Réglages plateforme mis à jour.');
   res.json({ ok: true });
 });
 
 // 🩺 Santé système (fondateur) — v199
-router.get('/admin/system', requireAuth, requireAdmin, async (req, res) => {
+router.get('/admin/system', requireAuth, requireAdmin, adminReadRateLimit, async (req, res) => {
   let health = {};
   try { health = require('./health').snapshot(); } catch {}
   let backupEnabled = false;
@@ -4217,7 +4327,7 @@ router.get('/admin/system', requireAuth, requireAdmin, async (req, res) => {
   });
 });
 
-router.get('/admin/bots', requireAuth, requireAdmin, (req, res) => {
+router.get('/admin/bots', requireAuth, requireAdmin, adminReadRateLimit, (req, res) => {
   const rows = store.db.prepare(`
     SELECT b.id, b.name, b.bot_username, b.enabled, u.email AS owner_email
     FROM bots b LEFT JOIN users u ON u.id = b.user_id

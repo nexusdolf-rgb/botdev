@@ -172,20 +172,89 @@ function securityHeaders(req, res, next) {
   if (TYPES_PASSIFS.test(typeReponse)) {
     res.set('Content-Security-Policy', "default-src 'none'; sandbox");
   }
-  if (requestProtocol(req) === 'https' || publicOrigin(req).startsWith('https://')) {
+  if (requestProtocol(req) === 'https' || publicOrigin(req).startsWith('https://') || productionMode()) {
     res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
   next();
+}
+
+function enforceHttps(req, res, next) {
+  if (!productionMode()) return next();
+  if (req.path === '/ping') return next();
+  const host = requestHost(req);
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host)) return next();
+  if (requestProtocol(req) === 'https') return next();
+  if (MUTATING_METHODS.has(String(req.method || '').toUpperCase())) {
+    return res.status(403).json({ error: 'HTTPS requis.' });
+  }
+  const targetOrigin = configuredOrigin() || (host ? `https://${host}` : PRODUCTION_ORIGIN);
+  const targetPath = String(req.originalUrl || req.url || '/');
+  return res.redirect(301, `${targetOrigin}${targetPath.startsWith('/') ? targetPath : '/'}`);
+}
+
+function isHttpsCookie(req) {
+  return requestProtocol(req) === 'https' || publicOrigin(req).startsWith('https://') || productionMode();
 }
 
 function secureCookieOptions(req, maxAge) {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: requestProtocol(req) === 'https' || publicOrigin(req).startsWith('https://'),
+    secure: isHttpsCookie(req),
     path: '/',
     ...(maxAge ? { maxAge } : {}),
   };
+}
+
+function clearCookieOptions(req) {
+  return {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttpsCookie(req),
+    path: '/',
+  };
+}
+
+function csrfCookieOptions(req, maxAge) {
+  return {
+    httpOnly: false,
+    sameSite: 'lax',
+    secure: isHttpsCookie(req),
+    path: '/',
+    ...(maxAge ? { maxAge } : {}),
+  };
+}
+
+const CSRF_COOKIE = 'bd_csrf';
+
+function ensureCsrfToken(req, res) {
+  const existing = req && req.cookies ? String(req.cookies[CSRF_COOKIE] || '') : '';
+  if (/^[a-f0-9]{64}$/i.test(existing)) return existing;
+  const fresh = randomToken(32);
+  if (res && typeof res.cookie === 'function') {
+    res.cookie(CSRF_COOKIE, fresh, csrfCookieOptions(req, 30 * 86400000));
+  }
+  return fresh;
+}
+
+function timingSafeHexEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  if (!/^[a-f0-9]{64}$/i.test(a) || !/^[a-f0-9]{64}$/i.test(b)) return false;
+  const ba = Buffer.from(a.toLowerCase(), 'utf8');
+  const bb = Buffer.from(b.toLowerCase(), 'utf8');
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+
+function csrfGuard(req, res, next) {
+  if (!MUTATING_METHODS.has(String(req.method || '').toUpperCase())) return next();
+  const hasSession = !!(req.cookies && req.cookies.botdev_session);
+  const cookieToken = req.cookies ? req.cookies[CSRF_COOKIE] : '';
+  if (!hasSession && !cookieToken) return next();
+  const headerToken = typeof req.get === 'function' ? req.get('x-csrf-token') : req.headers?.['x-csrf-token'];
+  if (!timingSafeHexEqual(String(cookieToken || ''), String(headerToken || ''))) {
+    return res.status(403).json({ error: 'Jeton CSRF invalide ou manquant.' });
+  }
+  return next();
 }
 
 function randomToken(bytes = 32) {
@@ -198,13 +267,20 @@ function resetRateLimits() {
 
 module.exports = {
   MUTATING_METHODS,
+  CSRF_COOKIE,
+  productionMode,
   rateLimit,
   sameOrigin,
   publicOrigin,
   requestProtocol,
   originGuard,
+  csrfGuard,
+  ensureCsrfToken,
+  enforceHttps,
   securityHeaders,
   secureCookieOptions,
+  clearCookieOptions,
+  csrfCookieOptions,
   randomToken,
   resetRateLimits,
   CSP,

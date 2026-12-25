@@ -1236,46 +1236,50 @@ async function execute(botId, entry, cmd, src) {
       const name = isInt ? (src.interaction.options.getString('article') || '') : (src.args || '').trim();
       const item = store.shop.all(botId, guild.id).find((i) => i.name.toLowerCase() === name.toLowerCase());
       if (!item) return reply('❓ Article introuvable. Consultez la boutique avec `/shop`.');
-      store.economy.ensure(botId, guild.id, author.id);
-      const row = store.economy.get(botId, guild.id, author.id);
-      if (row.coins < item.price) return reply(`❌ Il vous manque **${item.price - row.coins}** coins (article à ${item.price}).`);
-      store.economy.add(botId, guild.id, author.id, -item.price);
-      store.shopPurchases.add(botId, guild.id, author.id, item.name, item.price);
-      const role = guild.roles.cache.find((r) => r.name.toLowerCase() === item.role.toLowerCase());
-      if (!role) {
-        store.economy.add(botId, guild.id, author.id, item.price); // remboursement
-        return reply('⚠️ Le rôle de cet article n\'existe plus — achat annulé.');
+      const price = Number(item.price);
+      if (!Number.isSafeInteger(price) || price <= 0 || price > 1_000_000_000) {
+        return reply('⚠️ Prix d\'article invalide — achat bloqué.');
       }
+      const role = guild.roles.cache.find((r) => r.name.toLowerCase() === item.role.toLowerCase());
+      if (!role) return reply('⚠️ Le rôle de cet article n\'existe plus — achat annulé.');
+      const debit = store.economy.spend(botId, guild.id, author.id, price);
+      if (!debit.ok) return reply(`❌ Il vous manque **${Math.max(1, price - debit.coins)}** coins (article à ${price}).`);
       const member = guild.members.cache.get(author.id);
-      if (member) await member.roles.add(role).catch(() => {});
+      if (member) {
+        try {
+          await member.roles.add(role);
+        } catch {
+          store.economy.add(botId, guild.id, author.id, price);
+          return reply('⚠️ Impossible d\'attribuer le rôle (permissions ou hiérarchie) — vous avez été remboursé.');
+        }
+      }
+      store.shopPurchases.add(botId, guild.id, author.id, item.name, price);
       await logging.log(botId, guild, {
         title: '🛒 Achat boutique', color: '#FEE75C',
         fields: [
           { name: '👤 Membre', value: `${author.tag || author.username}`, inline: true },
           { name: '🛍️ Article', value: `${item.emoji} ${item.name}`, inline: true },
-          { name: '💰 Prix', value: String(item.price), inline: true },
+          { name: '💰 Prix', value: String(price), inline: true },
         ],
       });
       await replyPanel({
         variant: 'economy',
         title: '🛒 Achat réussi !',
         description: `Vous recevez **${role.toString()}**.`,
-        fields: [{ name: '💰 Prix', value: `${item.price} coins`, inline: true }, { name: '🏷️ Rôle', value: role.name, inline: true }],
+        fields: [{ name: '💰 Prix', value: `${price} coins`, inline: true }, { name: '🏷️ Rôle', value: role.name, inline: true }],
         footer: false,
       });
       break;
     }
     case 'pay': {
       const target = isInt ? (src.interaction.options.getUser('membre') || null) : null;
-      const amount = isInt ? (src.interaction.options.getInteger('montant') || 0) : parseInt((src.args || '').split(/\s+/)[1], 10);
-      if (!target || !amount || amount <= 0) return reply('❓ Utilisation : `/pay @membre montant`.');
+      const rawAmount = isInt ? src.interaction.options.getInteger('montant') : Number((src.args || '').split(/\s+/)[1]);
+      const amount = Number(rawAmount);
+      if (!target || !Number.isSafeInteger(amount) || amount <= 0 || amount > 1_000_000_000) return reply('❓ Utilisation : `/pay @membre montant` (entier positif).');
+      if (target.bot) return reply('❌ Vous ne pouvez pas envoyer des coins à un bot.');
       if (target.id === author.id) return reply('❌ Vous ne pouvez pas vous payer vous-même.');
-      store.economy.ensure(botId, guild.id, author.id);
-      store.economy.ensure(botId, guild.id, target.id);
-      const from = store.economy.get(botId, guild.id, author.id);
-      if (from.coins < amount) return reply('❌ Solde insuffisant.');
-      store.economy.add(botId, guild.id, author.id, -amount);
-      store.economy.add(botId, guild.id, target.id, amount);
+      const tx = store.economy.transfer(botId, guild.id, author.id, target.id, amount);
+      if (!tx.ok) return reply('❌ Solde insuffisant.');
       await replyPanel({
         variant: 'economy',
         title: '💸 Transfert effectué',

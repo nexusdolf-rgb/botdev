@@ -1304,6 +1304,9 @@ Dashboard.renderSide = (aside) => {
 Dashboard.setModule = (id, options = {}) => {
   let next = String(id || 'overview');
   next = Dashboard.MODULE_ALIASES[next] || next;
+  if (Dashboard.BOT_MODULES.some((m) => m.id === next) && !(App.state.user && App.state.user.is_admin)) {
+    next = 'overview';
+  }
   const current = String(Dashboard.state.module || 'overview');
   if (next === current) return;
   if (!options.fromBack) {
@@ -2001,6 +2004,10 @@ Dashboard.renderContent = async (content) => {
   }
 
   const botLevel = ['commands', 'modules', 'health', 'botsettings', 'help'].includes(module);
+  if (botLevel && !(App.state.user && App.state.user.is_admin)) {
+    Dashboard.state.module = 'overview';
+    return Dashboard.refresh();
+  }
   if (!botLevel && !guildId) return;
 
   try {
@@ -2690,7 +2697,7 @@ Dashboard.renderers.overview = async (content, data) => {
         feedList.appendChild(App.el(`<div class="ov-feed-empty">Le flux s’affichera dès la première action de ${App.escapeHtml(botName)}.</div>`));
         return;
       }
-      items.forEach((item) => feedList.appendChild(App.el(`<div class="feed-item"><span class="feed-emoji">${item.emoji || '•'}</span><span class="feed-text">${App.escapeHtml(item.text)}</span><span class="feed-time">${relTime(item.created_at)}</span></div>`)));
+      items.forEach((item) => feedList.appendChild(App.el(`<div class="feed-item"><span class="feed-emoji">${App.escapeHtml(item.emoji || '•')}</span><span class="feed-text">${App.escapeHtml(item.text)}</span><span class="feed-time">${relTime(item.created_at)}</span></div>`)));
     } catch { feedList.innerHTML = '<div class="ov-feed-empty">Activité indisponible pour le moment.</div>'; }
   };
   loadFeed();

@@ -15,6 +15,8 @@ let db;
 try {
   db = new Database(paths.dbPath);
   db.pragma('journal_mode = WAL');
+  db.pragma('secure_delete = ON');
+  db.pragma('foreign_keys = ON');
 } finally {
   process.umask(previousUmask);
 }
@@ -1432,9 +1434,35 @@ const economy = {
     economy.get(botId, guildId, userId) || db.prepare('INSERT INTO economy (bot_id, guild_id, user_id) VALUES (?, ?, ?)').run(botId, guildId, userId);
   },
   add: (botId, guildId, userId, amount) => {
+    const amt = Math.trunc(Number(amount));
+    if (!Number.isSafeInteger(amt)) throw new Error('Montant invalide.');
     economy.ensure(botId, guildId, userId);
-    db.prepare('UPDATE economy SET coins = coins + ? WHERE bot_id = ? AND guild_id = ? AND user_id = ?').run(amount, botId, guildId, userId);
+    db.prepare('UPDATE economy SET coins = MAX(0, coins + ?) WHERE bot_id = ? AND guild_id = ? AND user_id = ?').run(amt, botId, guildId, userId);
   },
+  // Débit atomique : empêche toute condition de course (double dépense / solde négatif).
+  spend: db.transaction((botId, guildId, userId, amount) => {
+    const cost = Number(amount);
+    if (!Number.isSafeInteger(cost) || cost <= 0 || cost > 1_000_000_000) return { ok: false, coins: 0, invalid: true };
+    economy.ensure(botId, guildId, userId);
+    const info = db.prepare('UPDATE economy SET coins = coins - ? WHERE bot_id = ? AND guild_id = ? AND user_id = ? AND coins >= ?')
+      .run(cost, botId, guildId, userId, cost);
+    const row = economy.get(botId, guildId, userId);
+    return { ok: info.changes === 1, coins: row ? row.coins : 0 };
+  }),
+  // Transfert atomique entre deux comptes d'un même serveur.
+  transfer: db.transaction((botId, guildId, fromUserId, toUserId, amount) => {
+    const amt = Number(amount);
+    if (!Number.isSafeInteger(amt) || amt <= 0 || amt > 1_000_000_000) return { ok: false, invalid: true };
+    if (String(fromUserId) === String(toUserId)) return { ok: false, self: true };
+    economy.ensure(botId, guildId, fromUserId);
+    economy.ensure(botId, guildId, toUserId);
+    const debit = db.prepare('UPDATE economy SET coins = coins - ? WHERE bot_id = ? AND guild_id = ? AND user_id = ? AND coins >= ?')
+      .run(amt, botId, guildId, fromUserId, amt);
+    if (debit.changes !== 1) return { ok: false, insufficient: true };
+    db.prepare('UPDATE economy SET coins = coins + ? WHERE bot_id = ? AND guild_id = ? AND user_id = ?')
+      .run(amt, botId, guildId, toUserId);
+    return { ok: true };
+  }),
   setDaily: (botId, guildId, userId, date) => db.prepare('UPDATE economy SET last_daily = ? WHERE bot_id = ? AND guild_id = ? AND user_id = ?').run(date, botId, guildId, userId),
   setDailyStreak: (botId, guildId, userId, streak) => db.prepare('UPDATE economy SET daily_streak = ? WHERE bot_id = ? AND guild_id = ? AND user_id = ?').run(streak, botId, guildId, userId),
   top: (botId, guildId, limit = 10) => db.prepare('SELECT * FROM economy WHERE bot_id = ? AND guild_id = ? ORDER BY coins DESC LIMIT ?').all(botId, guildId, limit),
@@ -2000,16 +2028,26 @@ const ticketRatings = {
 };
 
 // ---------------------- Boutique ----------------------
+const SHOP_MAX_PRICE = 1_000_000_000;
 const shop = {
   all: (botId, guildId) => db.prepare('SELECT * FROM shop_items WHERE bot_id = ? AND guild_id = ? ORDER BY price ASC').all(botId, guildId),
   get: (id) => db.prepare('SELECT * FROM shop_items WHERE id = ?').get(id) || null,
-  add: (botId, guildId, item) => db.prepare('INSERT INTO shop_items (bot_id, guild_id, name, description, price, role, emoji) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(botId, guildId, String(item.name || '').slice(0, 80), String(item.description || '').slice(0, 200), Math.max(1, parseInt(item.price, 10) || 1), String(item.role || '').slice(0, 100), String(item.emoji || '🛒').slice(0, 10)).lastInsertRowid,
+  add: (botId, guildId, item) => {
+    const price = Number(item && item.price);
+    if (!Number.isSafeInteger(price) || price < 1 || price > SHOP_MAX_PRICE) {
+      throw new Error(`Prix invalide (entier entre 1 et ${SHOP_MAX_PRICE}).`);
+    }
+    const name = String(item.name || '').trim().slice(0, 80);
+    const role = String(item.role || '').trim().slice(0, 100);
+    if (!name || !role) throw new Error('Nom et rôle requis.');
+    return db.prepare('INSERT INTO shop_items (bot_id, guild_id, name, description, price, role, emoji) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(botId, guildId, name, String(item.description || '').slice(0, 200), price, role, String(item.emoji || '🛒').slice(0, 10)).lastInsertRowid;
+  },
   remove: (id) => db.prepare('DELETE FROM shop_items WHERE id = ?').run(id),
-  replace: (botId, guildId, items) => {
+  replace: db.transaction((botId, guildId, items) => {
     db.prepare('DELETE FROM shop_items WHERE bot_id = ? AND guild_id = ?').run(botId, guildId);
     for (const it of items) if (it && it.name && it.role) shop.add(botId, guildId, it);
-  },
+  }),
 };
 
 // ---------------------- Giveaways ----------------------
@@ -2038,10 +2076,14 @@ const suggestions = {
   // 💡 v299 — statuts : pending, approved, denied + `discussion` (💬 En discussion).
   // Une valeur inconnue retombe sur `pending` au lieu d'écrire n'importe quoi.
   setStatus: (id, status) => db.prepare('UPDATE suggestions SET status = ? WHERE id = ?').run(['pending', 'approved', 'denied', 'discussion'].includes(status) ? status : 'pending', id),
+  setStatusForGuild: (id, botId, guildId, status) => db.prepare('UPDATE suggestions SET status = ? WHERE id = ? AND bot_id = ? AND guild_id = ?')
+    .run(['pending', 'approved', 'denied', 'discussion'].includes(status) ? status : 'pending', Number(id), Number(botId), String(guildId)).changes > 0,
   // 💡 v299 — motif de refus (écrit en même temps que le passage à `denied`).
   setStatusWithReason: (id, status, reason) => db.prepare('UPDATE suggestions SET status = ?, status_reason = ? WHERE id = ?')
     .run(['pending', 'approved', 'denied', 'discussion'].includes(status) ? status : 'pending', String(reason || '').slice(0, 500), id),
   remove: (id) => db.prepare('DELETE FROM suggestions WHERE id = ?').run(id),
+  removeForGuild: (id, botId, guildId) => db.prepare('DELETE FROM suggestions WHERE id = ? AND bot_id = ? AND guild_id = ?')
+    .run(Number(id), Number(botId), String(guildId)).changes > 0,
   vote: (id, authorId, direction) => {
     const row = suggestions.get(id);
     if (!row) return { ok: false };
@@ -2065,6 +2107,7 @@ const tempRoles = {
   all: (botId, guildId) => db.prepare('SELECT * FROM temp_roles WHERE bot_id = ? AND guild_id = ? ORDER BY expires_at ASC').all(botId, guildId),
   add: (botId, guildId, userId, role, expiresAt) => db.prepare('INSERT INTO temp_roles (bot_id, guild_id, user_id, role, expires_at) VALUES (?, ?, ?, ?, ?)').run(botId, guildId, userId, String(role).slice(0, 100), expiresAt),
   remove: (id) => db.prepare('DELETE FROM temp_roles WHERE id = ?').run(id),
+  removeForGuild: (id, botId, guildId) => db.prepare('DELETE FROM temp_roles WHERE id = ? AND bot_id = ? AND guild_id = ?').run(Number(id), Number(botId), String(guildId)).changes > 0,
   due: () => db.prepare('SELECT * FROM temp_roles WHERE expires_at <= ?').all(Date.now()),
 };
 
@@ -2227,6 +2270,7 @@ const guildEvents = {
     db.prepare(`UPDATE guild_events SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
   },
   remove: (id) => db.prepare('DELETE FROM guild_events WHERE id = ?').run(id),
+  removeForGuild: (id, botId, guildId) => db.prepare('DELETE FROM guild_events WHERE id = ? AND bot_id = ? AND guild_id = ?').run(Number(id), Number(botId), String(guildId)).changes > 0,
   participants: (id) => {
     const e = db.prepare('SELECT participants FROM guild_events WHERE id = ?').get(id);
     if (!e) return [];

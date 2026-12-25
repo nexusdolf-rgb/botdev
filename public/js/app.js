@@ -350,8 +350,32 @@ App.syncThemeColor = () => {
   } catch {}
 };
 
+App.readCookie = (name) => {
+  try {
+    const prefix = `${name}=`;
+    for (const part of String(document.cookie || '').split(';')) {
+      const s = part.trim();
+      if (s.startsWith(prefix)) return decodeURIComponent(s.slice(prefix.length));
+    }
+  } catch {}
+  return '';
+};
+
 App.api = async (path, options = {}) => {
-  const opts = { headers: { 'Content-Type': 'application/json' }, ...options };
+  const method = String((options && options.method) || 'GET').toUpperCase();
+  const headers = { 'Content-Type': 'application/json', ...((options && options.headers) || {}) };
+  if (method !== 'GET' && method !== 'HEAD') {
+    let csrf = App.readCookie('bd_csrf');
+    if (!csrf) {
+      try {
+        const r = await fetch('/api/auth/csrf');
+        const j = await r.json().catch(() => ({}));
+        if (j && j.csrfToken) csrf = j.csrfToken;
+      } catch {}
+    }
+    if (csrf) headers['X-CSRF-Token'] = csrf;
+  }
+  const opts = { ...options, method, headers };
   if (opts.body && typeof opts.body !== 'string') opts.body = JSON.stringify(opts.body);
   const res = await fetch(`/api${path}`, opts);
   let data = {};
@@ -995,6 +1019,10 @@ App.ADMIN_TAB = App.ADMIN_TAB || 'overview';
 // Comptes (recherche + gestion), Bots (démarrer/arrêter), Journal de
 // sécurité (filtrable), Réglages plateforme (URL publique, bannière, sauvegarde).
 App.renderAdminPage = async () => {
+  if (!App.state.user || !App.state.user.is_admin) {
+    App.router.go('/dashboard');
+    return;
+  }
   const root = document.getElementById('app');
   root.innerHTML = '';
   root.appendChild(App.renderNavbar());

@@ -24,7 +24,8 @@ async function main() {
     await backup.restore();
     restoreStatus = backup.getLastRestoreInfo() || 'inconnu';
   } catch (e) {
-    restoreStatus = 'erreur:' + String(e.message || e).slice(0, 60);
+    console.error('[BotDev] Restauration initiale :', (e && e.message) || e);
+    restoreStatus = 'erreur';
   }
 
   // 1 bis) Rapatriement des images d'identité (avatars/bannières)
@@ -94,18 +95,23 @@ async function main() {
   try { store.db.prepare('UPDATE bots SET enabled = 1').run(); } catch {}
 
   const app = express();
+  if (security.productionMode()) app.set('env', 'production');
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(security.securityHeaders);
+  app.use(security.enforceHttps);
 
   const apiRateLimit = security.rateLimit({ name: 'api-global', windowMs: 60000, max: 600 });
   const uploadRateLimit = security.rateLimit({ name: 'api-image-upload', windowMs: 10 * 60000, max: 20 });
-  // Les mutations exigent une origine exacte; le débit est limité avant le
-  // parsing du corps pour réduire le coût des requêtes abusives.
-  app.use('/api', security.originGuard, apiRateLimit);
+  // Les mutations exigent une origine exacte + un jeton CSRF ; le débit est
+  // limité avant le parsing du corps pour réduire le coût des requêtes abusives.
+  app.use('/api', cookieParser());
+  app.use('/api', security.originGuard);
+  app.use('/api', security.csrfGuard);
+  app.use('/api', apiRateLimit);
   // Images encodées en base64 : limite dédiée, bornée à 3 Mo côté JSON.
   app.use('/api/bots/:id/guilds/:guildId/uploads', uploadRateLimit, express.json({ limit: '3mb' }));
-  app.use('/api', express.json({ limit: '250kb' }), cookieParser(), routes);
+  app.use('/api', express.json({ limit: '250kb' }), routes);
 
   // Capture de l'URL publique uniquement depuis l'origine canonique validée.
   app.use((req, res, next) => {
@@ -194,6 +200,8 @@ async function main() {
 
   // 📄 Page publique d'une transcription de ticket (lien envoyé en MP)
   app.get('/transcript/:token', (req, res) => {
+    res.set('X-Robots-Tag', 'noindex, nofollow');
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     const t = store.transcripts.get(req.params.token);
     if (!t) return res.status(404).send('<h2 style="font-family:sans-serif;color:#ed4245">Transcription introuvable ou expirée.</h2>');
     const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
