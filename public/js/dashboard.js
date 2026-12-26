@@ -599,11 +599,26 @@ Dashboard.mount = async (shell, bot) => {
   }
 };
 
+Dashboard.sortGuilds = (list) => {
+  const rank = (g) => {
+    if (g && g.hasBot && g.canManage) return 0;
+    if (g && g.hasBot) return 1;
+    if (g && g.canManage) return 2;
+    return 3;
+  };
+  return (Array.isArray(list) ? list : []).slice().sort((a, b) => {
+    const d = rank(a) - rank(b);
+    if (d !== 0) return d;
+    return String((a && a.name) || '').localeCompare(String((b && b.name) || ''), 'fr', { sensitivity: 'base' });
+  });
+};
+
 Dashboard.loadDiscordGuilds = async () => {
   try {
     const data = await App.api('/discord/guilds');
-    Dashboard.state.discordGuilds = data.guilds || [];
-    return { discordGuilds: data.guilds || [], needLink: false };
+    const sorted = Dashboard.sortGuilds(data.guilds || []);
+    Dashboard.state.discordGuilds = sorted;
+    return { discordGuilds: sorted, needLink: false };
   } catch (e) {
     if (e.message === 'Compte Discord non lié') return { discordGuilds: [], needLink: true };
     throw e;
@@ -1133,8 +1148,9 @@ Dashboard.openServerPicker = () => {
         ${wantSearch ? '<input type="text" class="sp-search" placeholder="🔍 Rechercher un serveur…" aria-label="Rechercher un serveur" />' : ''}
         <button type="button" class="sp-close" aria-label="Fermer">×</button>
       </div>
-      <div class="sp-grid">
-        ${guilds.map((g) => `
+      <div class="modal-body sp-grid-wrap">
+        <div class="sp-grid">
+          ${guilds.map((g) => `
           <button type="button" class="sp-card${g.id === Dashboard.state.guildId ? ' is-current' : ''}" data-gid="${App.escapeHtml(g.id)}" data-name="${App.escapeHtml(String(g.name || '').toLowerCase())}">
             <span class="sp-banner" style="${g.banner ? `background-image:url('${App.escapeHtml(g.banner)}')` : ''}">
               ${g.id === Dashboard.state.guildId ? '<span class="sp-current-tag">✓ Serveur actif</span>' : ''}
@@ -1149,6 +1165,7 @@ Dashboard.openServerPicker = () => {
               <span class="sp-mark">${g.hasBot ? '→' : '＋'}</span>
             </span>
           </button>`).join('')}
+        </div>
       </div>
     </div>`, true);
   const picker = document.querySelector('#sp-picker');
