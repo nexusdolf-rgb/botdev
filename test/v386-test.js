@@ -116,7 +116,9 @@ console.log('— 2. Cache et économie de données —');
   // Mesuré : 342,0 Ko. Le seuil passe à 346 Ko, même marge serrée.
   // v406k : correctifs accessibilité/contraste espace fondateur, cartes
   // mobile Bots/Journal et bandeau mode clair (#/connect). Mesuré : ~347 Ko.
-  check('…JS+CSS compressés sous 348 Ko (contre 1,26 Mo en clair)', etat.gzip <= 348, etat.gzip + ' Ko');
+  // v406s : zone Upload fichier (drag-and-drop + aperçu carte Discord en direct)
+  // pour Bienvenue & Départ (+3,3 Ko gzip). Mesuré : ~351 Ko.
+  check('…JS+CSS compressés sous 354 Ko (contre 1,26 Mo en clair)', etat.gzip <= 354, etat.gzip + ' Ko');
 }
 
 // ---------- 3. Les images du site ne pèsent plus 3,3 Mo ----------

@@ -6016,3 +6016,128 @@ html.hx-light .dashboard-shell-host .nk-danger-note.is-ban {
   color: #6b1d20;
 }
 
+/* Upload fichier (drag-and-drop + bouton) au-dessus du lien URL */
+.dash-welcome-img-field {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dash-welcome-dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 15px;
+  border: 1.5px dashed var(--d-border, rgba(255, 255, 255, .2));
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .025);
+  transition: border-color .15s ease, background .15s ease;
+}
+.dash-welcome-dropzone.is-dragover {
+  border-color: var(--d-accent, #e07a5f);
+  background: rgba(var(--d-accent-rgb, 224, 122, 95), .12);
+}
+.dash-welcome-dropzone.has-file {
+  border-style: solid;
+  border-color: rgba(87, 242, 135, .45);
+}
+.dash-welcome-drop-copy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.dash-welcome-drop-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--d-accent-rgb, 224, 122, 95), .14);
+  color: var(--d-accent, #e07a5f);
+}
+.dash-welcome-drop-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dash-welcome-drop-text strong {
+  font-size: 13.5px;
+  color: var(--d-text, #f5f7fc);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-welcome-drop-text small {
+  font-size: 12px;
+  color: var(--d-dim, #949ba4);
+  line-height: 1.35;
+}
+.dash-welcome-drop-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-shrink: 0;
+}
+.dash-welcome-upload {
+  flex-shrink: 0;
+  background: rgba(var(--d-accent-rgb, 224, 122, 95), .16);
+  border-color: rgba(var(--d-accent-rgb, 224, 122, 95), .45);
+  color: var(--d-text, #f5f7fc);
+  font-weight: 600;
+}
+.dash-welcome-upload:hover {
+  background: rgba(var(--d-accent-rgb, 224, 122, 95), .26);
+  border-color: rgba(var(--d-accent-rgb, 224, 122, 95), .7);
+}
+.dash-welcome-url-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dash-welcome-url-lbl {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--d-dim, #949ba4);
+  white-space: nowrap;
+}
+.dash-welcome-url-row .dash-input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+html.hx-light .dashboard-shell-host .dash-welcome-dropzone {
+  border-color: #c7cddf;
+  background: #f7f8fc;
+}
+html.hx-light .dashboard-shell-host .dash-welcome-dropzone.has-file {
+  border-color: #84c99b;
+  background: #f4fbf6;
+}
+html.hx-light .dashboard-shell-host .dash-welcome-drop-ico {
+  background: #e6f4eb;
+  color: #1d5c33;
+}
+html.hx-light .dashboard-shell-host .dash-welcome-drop-text strong {
+  color: #1c1e26;
+}
+html.hx-light .dashboard-shell-host .dash-welcome-drop-text small,
+html.hx-light .dashboard-shell-host .dash-welcome-url-lbl {
+  color: #5d6375;
+}
+html.hx-light .dashboard-shell-host .dash-welcome-upload {
+  background: #edf7f0;
+  border-color: #9ad1ab;
+  color: #1d5c33;
+}
+html.hx-light .dashboard-shell-host .dash-welcome-upload:hover {
+  background: #def0e4;
+  border-color: #6bbf86;
+}
+

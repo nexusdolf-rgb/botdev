@@ -3861,6 +3861,109 @@ Dashboard.renderers.welcome = async (content, data) => {
         return;
       }
 
+      if (f.key === 'image') {
+        const initUrl = String(ev.config[f.key] ?? '').trim();
+        const wrap = App.el(`
+          <div class="dash-welcome-img-field">
+            <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-file hidden />
+            <div class="dash-welcome-dropzone" data-dropzone>
+              <div class="dash-welcome-drop-copy">
+                <span class="dash-welcome-drop-ico" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </span>
+                <div class="dash-welcome-drop-text">
+                  <strong data-droptitle>${initUrl ? 'Fichier uploadé' : 'Glissez-déposez un fichier ici'}</strong>
+                  <small data-filename>${key === 'member_join'
+                    ? 'PNG, JPG, GIF, WebP (2 Mo max) · s’affiche dans l’aperçu Discord ci-dessous derrière la photo de profil'
+                    : 'PNG, JPG, GIF, WebP (2 Mo max) · s’affiche dans l’aperçu Discord ci-dessous'}</small>
+                </div>
+              </div>
+              <div class="dash-welcome-drop-actions">
+                <button class="dash-btn dash-welcome-upload" type="button" data-browse>Upload fichier</button>
+                <button class="dash-btn dash-btn-ghost" type="button" data-clear ${initUrl ? '' : 'hidden'}>Retirer</button>
+              </div>
+            </div>
+            <div class="dash-welcome-url-row">
+              <span class="dash-welcome-url-lbl">Ou lien URL :</span>
+              <input class="dash-input" data-k="${f.key}" value="${App.escapeHtml(initUrl)}" placeholder="https://…" />
+            </div>
+          </div>`);
+        const fileInput = wrap.querySelector('[data-file]');
+        const dropzone = wrap.querySelector('[data-dropzone]');
+        const dropTitle = wrap.querySelector('[data-droptitle]');
+        const browseBtn = wrap.querySelector('[data-browse]');
+        const clearBtn = wrap.querySelector('[data-clear]');
+        const fileLabel = wrap.querySelector('[data-filename]');
+        const urlInput = wrap.querySelector(`input[data-k="${f.key}"]`);
+        const defaultTitle = 'Glissez-déposez un fichier ici';
+        const defaultHint = fileLabel ? fileLabel.textContent : '';
+
+        const syncClear = () => {
+          const has = !!String(urlInput.value || '').trim();
+          clearBtn.hidden = !has;
+          dropzone.classList.toggle('has-file', has);
+          if (!has && dropTitle) dropTitle.textContent = defaultTitle;
+        };
+        syncClear();
+
+        const handleFile = async (file) => {
+          if (!file) return;
+          browseBtn.disabled = true;
+          browseBtn.textContent = 'Upload…';
+          dropzone.classList.add('is-uploading');
+          try {
+            const url = await Dashboard.uploadImage(file);
+            if (!url) throw new Error('image refusée par le serveur');
+            urlInput.value = url;
+            if (dropTitle) dropTitle.textContent = 'Fichier uploadé';
+            if (fileLabel) fileLabel.textContent = 'Affiché dans l’aperçu Discord ci-dessous (pensez à enregistrer).';
+            syncClear();
+            urlInput.dispatchEvent(new Event('input', { bubbles: true }));
+            urlInput.dispatchEvent(new Event('change', { bubbles: true }));
+            App.toast('Fichier uploadé ! Regardez l’aperçu ci-dessous puis enregistrez.');
+          } catch (e) {
+            App.toast('Erreur : ' + (e.message || 'image refusée'), 'error');
+          } finally {
+            browseBtn.disabled = false;
+            browseBtn.textContent = 'Upload fichier';
+            dropzone.classList.remove('is-uploading');
+            fileInput.value = '';
+          }
+        };
+
+        browseBtn.onclick = () => fileInput.click();
+        fileInput.onchange = () => handleFile(fileInput.files && fileInput.files[0]);
+
+        dropzone.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          dropzone.classList.add('is-dragover');
+        });
+        dropzone.addEventListener('dragleave', (e) => {
+          if (!dropzone.contains(e.relatedTarget)) dropzone.classList.remove('is-dragover');
+        });
+        dropzone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('is-dragover');
+          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (file) handleFile(file);
+        });
+
+        clearBtn.onclick = () => {
+          urlInput.value = '';
+          if (fileLabel) fileLabel.textContent = defaultHint;
+          syncClear();
+          urlInput.dispatchEvent(new Event('input', { bubbles: true }));
+          urlInput.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        urlInput.addEventListener('input', (e) => {
+          syncClear();
+          if (e && e.isTrusted && urlInput.value.trim() && dropTitle) dropTitle.textContent = 'Lien / image configurée';
+          if (fileLabel && !urlInput.value.trim()) fileLabel.textContent = defaultHint;
+        });
+        cfgZone.appendChild(wrap);
+        return;
+      }
+
       cfgZone.appendChild(App.el(`<input class="dash-input" data-k="${f.key}" value="${App.escapeHtml(ev.config[f.key] ?? '')}" placeholder="${f.placeholder || ''}" />`));
     });
 
@@ -3958,20 +4061,46 @@ Dashboard.renderers.welcome = async (content, data) => {
 
         const isJoin = key === 'member_join';
         const color = get('color') || (isJoin ? '#57F287' : '#ED4245');
+        const safeColor = /^#[0-9a-fA-F]{6}$/.test(String(color).trim()) ? String(color).trim() : (isJoin ? '#57F287' : '#ED4245');
         const isPlain = !!get('plain');
         const hasCard = isJoin && !!get('card');
-        const imgUrl = String(get('image') || '').trim();
+        const rawImgUrl = String(get('image') || '').trim();
+        const safeImgUrl = /^(?:\/api\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|gif|webp)|https?:\/\/[^\s"'<>]+)$/i.test(rawImgUrl) ? rawImgUrl : '';
 
         const botLine = `<div style="font-size:13px"><b style="color:#f2f3f5">${E(Dashboard.state.bot.name)}</b> <span style="background:#5865F2;color:#fff;font-size:11px;padding:1px 5px;border-radius:4px;vertical-align:middle">✓ APP</span></div>`;
         // v377 — l'aperçu portait un rond dégradé sans rapport avec le bot.
         // Il affiche maintenant l'avatar réel du bot, servi par /api/public/bot-avatar.
         const avatarBox = '<img src="/api/public/bot-avatar" alt="" width="38" height="38" style="width:38px;height:38px;border-radius:50%;flex-shrink:0;object-fit:cover;background:#5865F2" />';
-        const cardBox = `<div style="margin-top:8px;height:74px;border-radius:8px;background:linear-gradient(135deg,#1b1e2e,#2b1e46);display:flex;align-items:center;justify-content:center;color:#8f93a8;font-size:12px">Carte de bienvenue (avatar + pseudo)</div>`;
+        const u = (typeof App !== 'undefined' && App.state && App.state.user) ? App.state.user : null;
+        const memberAvatarUrl = (u && u.discord_id && u.discord_avatar)
+          ? `/api/img?u=${encodeURIComponent(`https://cdn.discordapp.com/avatars/${u.discord_id}/${u.discord_avatar}.${String(u.discord_avatar).startsWith('a_') ? 'gif' : 'png'}?size=128`)}`
+          : '';
+        const memberAvatarEl = memberAvatarUrl
+          ? `<img src="${E(memberAvatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block" />`
+          : `<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 20.2a7.2 7.2 0 0 1 14.4 0"/></svg>`;
+        const cardBgLayer = safeImgUrl
+          ? `<img src="${E(safeImgUrl)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" /><div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(12,14,22,.78) 0%,rgba(12,14,22,.56) 55%,rgba(12,14,22,.34) 100%)"></div>`
+          : `<div style="position:absolute;inset:0;background:linear-gradient(135deg,#1b1e2e,#2b1e46)"></div>`;
+        const cardBox = `<div class="dc-welcome-card-pv" role="img" aria-label="Carte de bienvenue (avatar + pseudo)" style="margin-top:8px;position:relative;height:112px;border-radius:8px;overflow:hidden;display:flex;align-items:center;gap:14px;padding:0 18px;border:1px solid rgba(255,255,255,.08)">
+          ${cardBgLayer}
+          <div style="position:relative;z-index:1;width:62px;height:62px;border-radius:50%;flex-shrink:0;overflow:hidden;border:3px solid ${E(safeColor)};background:rgba(15,17,26,.65);display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.4)">
+            ${memberAvatarEl}
+          </div>
+          <div style="position:relative;z-index:1;min-width:0;flex:1">
+            <div style="font-size:11.5px;color:#e2e5f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Bienvenue sur ${E(serverName)}</div>
+            <div style="font-size:17px;font-weight:800;color:#ffffff;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${E(EXEMPLE_MEMBRE)}</div>
+            <div style="font-size:11.5px;color:#cfd4e6;margin-top:2px">Vous êtes le membre n°${E(memberCount)} 🎉</div>
+          </div>
+          <div style="position:absolute;left:0;right:0;bottom:0;height:5px;background:${E(safeColor)};z-index:2"></div>
+        </div>`;
         const shell = (inner) => `<div style="display:flex;gap:10px">${avatarBox}<div style="min-width:0;flex:1">${botLine}${inner}</div></div>`;
 
         // Mode texte simple : le bot n'envoie AUCUN panneau → aucun trait.
         if (isPlain) {
-          msgEl.innerHTML = shell(`<div style="font-size:14px;color:#dbdee1;margin-top:2px;white-space:pre-wrap">${inline(txt)}</div>${hasCard ? cardBox : ''}`);
+          const plainImg = !hasCard && safeImgUrl
+            ? `<div style="margin-top:8px;border-radius:8px;overflow:hidden;border:1px solid #1e1f22;max-width:360px"><img src="${E(safeImgUrl)}" alt="" style="width:100%;max-height:150px;object-fit:cover;display:block" /></div>`
+            : '';
+          msgEl.innerHTML = shell(`<div style="font-size:14px;color:#dbdee1;margin-top:2px;white-space:pre-wrap">${inline(txt)}</div>${hasCard ? cardBox : plainImg}`);
           return;
         }
 
@@ -3979,7 +4108,7 @@ Dashboard.renderers.welcome = async (content, data) => {
         // exactement comme sur Discord (c'est ce que le trait texte ━ ne savait
         // pas faire).
         const sep = '<hr style="border:0;border-top:1px solid #3f4147;margin:9px -12px;width:calc(100% + 24px)">';
-        const thumb = imgUrl ? '' : '<div style="width:40px;height:40px;border-radius:6px;flex-shrink:0;background:linear-gradient(135deg,#5865F2,#8B5CF6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px"><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 20.2a7.2 7.2 0 0 1 14.4 0"/></svg></div>';
+        const thumb = (rawImgUrl || hasCard) ? '' : '<div style="width:40px;height:40px;border-radius:6px;flex-shrink:0;background:linear-gradient(135deg,#5865F2,#8B5CF6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px"><svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 20.2a7.2 7.2 0 0 1 14.4 0"/></svg></div>';
 
         // Le bot découpe les paragraphes sur les LIGNES VIDES et pose un
         // séparateur ENTRE chaque bloc — jamais juste après l'en-tête (le
@@ -4006,12 +4135,14 @@ Dashboard.renderers.welcome = async (content, data) => {
           ? `<b style="color:#f2f3f5">👥 Membre n°</b> <b style="color:#f2f3f5">${E(memberCount)}</b> · <b style="color:#f2f3f5">📅 Compte créé</b> à la date de son inscription`
           : `<b style="color:#f2f3f5">👥 Membres restants</b> <b style="color:#f2f3f5">${E(memberCount)}</b> · <b style="color:#f2f3f5">📅 Membre depuis</b> sa date d'arrivée`;
 
-        const img = imgUrl
-          ? `${sep}<div style="height:96px;border-radius:4px;background:#1e1f22;border:1px dashed #3f4147;display:flex;align-items:center;justify-content:center;color:#949ba4;font-size:12px">${E(imgUrl.length > 34 ? imgUrl.slice(0, 34) + '…' : imgUrl)}</div>`
-          : (hasCard ? sep + cardBox : '');
+        const img = hasCard
+          ? sep + cardBox
+          : (safeImgUrl
+            ? `${sep}<div style="border-radius:6px;overflow:hidden;background:#1e1f22;border:1px solid #1e1f22"><img src="${E(safeImgUrl)}" alt="" style="width:100%;max-height:150px;object-fit:cover;display:block" /></div>`
+            : (rawImgUrl ? `${sep}<div style="height:76px;border-radius:4px;background:#1e1f22;border:1px dashed #3f4147;display:flex;align-items:center;justify-content:center;color:#949ba4;font-size:12px">${E(rawImgUrl.length > 34 ? rawImgUrl.slice(0, 34) + '…' : rawImgUrl)}</div>` : ''));
 
         msgEl.innerHTML = shell(`
-          <div style="background:#2b2d31;border:1px solid #1e1f22;border-left:4px solid ${E(color)};border-radius:8px;padding:10px 12px;margin-top:4px">
+          <div style="background:#2b2d31;border:1px solid #1e1f22;border-left:4px solid ${E(safeColor)};border-radius:8px;padding:10px 12px;margin-top:4px">
             ${head}${body}${sep}
             <div style="font-size:13px;color:#dbdee1">${fields}</div>${img}${sep}
             <div style="font-size:11.5px;color:#949ba4">${E(serverName)} · ${new Date().toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>

@@ -5,6 +5,7 @@
 // ============================================================
 const store = require('../db');
 const imgproxy = require('../imgproxy');
+const uploads = require('../uploads');
 
 // ------------------------------------------------------------
 // ⚖️ Paliers de sanctions automatiques (fonction pure)
@@ -179,11 +180,23 @@ async function onMemberJoinInvites(botId, member) {
 
 // ------------------------------------------------------------
 // 🖼️ Carte de bienvenue (image générée avec sharp, zéro dépendance en plus)
+// Supporte un fond personnalisé (bannière/photo importée depuis le dashboard ou URL)
+// placé directement derrière l'avatar et le texte du nouveau membre.
 // ------------------------------------------------------------
-function welcomeCardSvg(username, serverName, memberCount) {
+function safeHexColor(val, fallback) {
+  const s = String(val || '').trim();
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s : fallback;
+}
+
+function welcomeCardSvg(username, serverName, memberCount, opts = {}) {
   const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const name = esc(String(username || 'Membre').slice(0, 24));
   const server = esc(String(serverName || '').slice(0, 32));
+  const transparentBg = !!opts.transparentBg;
+  const accentStart = safeHexColor(opts.accentColor, '#e07a5f');
+  const accentEnd = opts.accentColor && /^#[0-9a-fA-F]{6}$/.test(String(opts.accentColor).trim())
+    ? accentStart
+    : '#EB459E';
   return `<svg width="880" height="280" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
@@ -191,30 +204,58 @@ function welcomeCardSvg(username, serverName, memberCount) {
       <stop offset="55%" stop-color="#232746"/>
       <stop offset="100%" stop-color="#2b1e46"/>
     </linearGradient>
+    <linearGradient id="scrim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="rgba(12,14,22,0.78)"/>
+      <stop offset="55%" stop-color="rgba(12,14,22,0.58)"/>
+      <stop offset="100%" stop-color="rgba(12,14,22,0.34)"/>
+    </linearGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#e07a5f"/>
-      <stop offset="100%" stop-color="#EB459E"/>
+      <stop offset="0%" stop-color="${accentStart}"/>
+      <stop offset="100%" stop-color="${accentEnd}"/>
     </linearGradient>
   </defs>
-  <rect width="880" height="280" rx="24" fill="url(#bg)"/>
+  ${transparentBg ? '<rect width="880" height="280" rx="24" fill="url(#scrim)"/>' : '<rect width="880" height="280" rx="24" fill="url(#bg)"/>'}
   <rect x="0" y="268" width="880" height="12" rx="6" fill="url(#accent)"/>
-  <circle cx="140" cy="140" r="86" fill="none" stroke="url(#accent)" stroke-width="6"/>
-  <text x="260" y="118" font-family="Arial, Helvetica, sans-serif" font-size="26" fill="#b8bccf">Bienvenue sur ${server}</text>
+  <circle cx="140" cy="140" r="86" fill="${transparentBg ? 'rgba(15,17,26,0.45)' : 'none'}" stroke="url(#accent)" stroke-width="6"/>
+  <text x="260" y="118" font-family="Arial, Helvetica, sans-serif" font-size="26" fill="${transparentBg ? '#e2e5f0' : '#b8bccf'}">Bienvenue sur ${server}</text>
   <text x="260" y="170" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="bold" fill="#ffffff">${name}</text>
-  <text x="260" y="216" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#8f93a8">Vous êtes le membre n°${parseInt(memberCount, 10) || 1} 🎉</text>
+  <text x="260" y="216" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="${transparentBg ? '#cfd4e6' : '#8f93a8'}">Vous êtes le membre n°${parseInt(memberCount, 10) || 1} 🎉</text>
 </svg>`;
 }
 
-async function welcomeCard(member) {
+async function welcomeCard(member, options = {}) {
   const sharp = require('sharp');
-  const svg = welcomeCardSvg(
-    member.user ? (member.user.globalName || member.user.username) : 'Membre',
-    member.guild ? member.guild.name : '',
-    member.guild ? member.guild.memberCount : 1
-  );
-  const base = sharp(Buffer.from(svg)).png();
+  const username = member.user ? (member.user.globalName || member.user.username) : 'Membre';
+  const serverName = member.guild ? member.guild.name : '';
+  const memberCount = member.guild ? member.guild.memberCount : 1;
+  const accentColor = options && options.accentColor ? options.accentColor : '';
+  const backgroundUrl = options && options.backgroundUrl ? String(options.backgroundUrl).trim() : '';
 
-  // Avatar rond, incrusté dans le cercle
+  let bgBuffer = null;
+  if (backgroundUrl) {
+    try { bgBuffer = await uploads.resolveExternalImage(backgroundUrl); } catch { bgBuffer = null; }
+  }
+
+  let base;
+  if (bgBuffer) {
+    const roundedMask = Buffer.from('<svg width="880" height="280"><rect width="880" height="280" rx="24" fill="#fff"/></svg>');
+    const fgSvg = Buffer.from(welcomeCardSvg(username, serverName, memberCount, { transparentBg: true, accentColor }));
+    const fittedBg = await sharp(bgBuffer, { limitInputPixels: 20_000_000 })
+      .resize(880, 280, { fit: 'cover', position: 'centre' })
+      .ensureAlpha()
+      .composite([
+        { input: fgSvg },
+        { input: roundedMask, blend: 'dest-in' },
+      ])
+      .png()
+      .toBuffer();
+    base = sharp(fittedBg);
+  } else {
+    const svg = welcomeCardSvg(username, serverName, memberCount, { accentColor });
+    base = sharp(Buffer.from(svg)).png();
+  }
+
+  // Avatar rond, incrusté devant le fond et dans l'anneau
   try {
     const url = member.user && member.user.displayAvatarURL
       ? member.user.displayAvatarURL({ extension: 'png', size: 256 })
@@ -225,7 +266,7 @@ async function welcomeCard(member) {
       const buf = downloaded.buffer;
       const size = 160;
       const circle = Buffer.from(`<svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="#fff"/></svg>`);
-      const avatar = await require('sharp')(buf).resize(size, size).composite([{ input: circle, blend: 'dest-in' }]).png().toBuffer();
+      const avatar = await sharp(buf).resize(size, size).composite([{ input: circle, blend: 'dest-in' }]).png().toBuffer();
       return await base.composite([{ input: avatar, left: 60, top: 60 }]).toBuffer();
     }
   } catch { /* avatar indisponible → carte sans avatar */ }

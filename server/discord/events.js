@@ -5,6 +5,7 @@ const ui = require('./ui');
 const store = require('../db');
 const { resolveVariables } = require('./engine');
 const logging = require('./logging');
+const uploads = require('../uploads');
 
 const EVENT_DEFS = {
   member_join: {
@@ -20,7 +21,7 @@ const EVENT_DEFS = {
       { key: 'card', label: 'Carte de bienvenue en image (avatar et pseudo)', type: 'checkbox', default: false },
       { key: 'plain', label: 'Mode texte simple (désactive le panneau complet)', type: 'checkbox', default: false },
       { key: 'color', label: 'Couleur de l\'embed', type: 'color', default: '#57F287' },
-      { key: 'image', label: 'Image de l\'embed (URL, optionnel)', type: 'text', placeholder: 'https://…' },
+      { key: 'image', label: 'Image ou bannière (fichier ou URL, optionnel)', type: 'text', placeholder: 'https://…' },
       { key: 'channels', label: 'Salons à détailler (règles, tickets, chat général…) · une phrase par salon, avec {channels} dans le message', type: 'channelsmulti', default: '' },
     ],
   },
@@ -34,7 +35,7 @@ const EVENT_DEFS = {
       { key: 'message', label: 'Message', type: 'multiline', default: 'Merci d\'avoir fait partie de {server} 💛' },
       { key: 'plain', label: 'Mode texte simple (désactive le panneau complet)', type: 'checkbox', default: false },
       { key: 'color', label: 'Couleur de l\'embed', type: 'color', default: '#ED4245' },
-      { key: 'image', label: 'Image de l\'embed (URL, optionnel)', type: 'text', placeholder: 'https://…' },
+      { key: 'image', label: 'Image ou bannière (fichier ou URL, optionnel)', type: 'text', placeholder: 'https://…' },
       { key: 'channels', label: 'Salons à mentionner, avec {channels} dans le message', type: 'channelsmulti', default: '' },
     ],
   },
@@ -110,14 +111,33 @@ async function runJoinEvent(botId, member, opts = {}) {
       const finalContent = text.length > 2000 ? text.slice(0, 2000) : text;
       // 🖼️ Carte de bienvenue en image (avatar + pseudo) — jamais bloquante :
       // si la génération échoue, le message part sans image.
+      // Quand une bannière/image personnalisée est configurée (fichier importé
+      // ou URL), elle sert de fond derrière l'avatar sur la carte de bienvenue ;
+      // sinon (carte désactivée), un fichier local /api/uploads/… est joint
+      // comme image/bannière de l'embed.
       let files = [];
+      let attachedImageRef = '';
+      const rawImage = cfg.image ? String(cfg.image).trim() : '';
       if (cfg.card) {
         try {
           const community = require('./community');
-          const buf = await community.welcomeCard(member);
+          const buf = await community.welcomeCard(member, {
+            backgroundUrl: rawImage,
+            accentColor: cfg.color,
+          });
           if (buf && buf.length) files = [{ attachment: buf, name: 'bienvenue.png' }];
         } catch (e) { console.error('[Hoxera] carte de bienvenue :', e.message); }
+      } else if (rawImage.startsWith('/api/uploads/')) {
+        try {
+          const got = await uploads.readBuffer(rawImage);
+          if (got && got.buffer && got.buffer.length) {
+            const attachName = `bienvenue-${got.file}`;
+            files = [{ attachment: got.buffer, name: attachName }];
+            attachedImageRef = `attachment://${attachName}`;
+          }
+        } catch (e) { console.error('[Hoxera] image bienvenue :', e.message); }
       }
+      const externalImg = rawImage && !rawImage.startsWith('/api/uploads/') ? rawImage : '';
       if (!cfg.plain) {
         // 🏆 Panneau de bienvenue PREMIUM (par défaut — case « texte simple » pour l'ancien style) : avatar, n° de membre, âge du
         // compte, recruteur (traqueur d'invitations) — un vrai tableau pro.
@@ -149,26 +169,42 @@ async function runJoinEvent(botId, member, opts = {}) {
         // avec sa MediaGallery en `attachment://` quand une carte est générée.
         const memberPing = `<@${member.id}>`;
         const mentionOpts = { users: [String(member.id)] };
+        const hasVisual = files.length > 0 || !!externalImg;
+        const v2Body = ui.v2panel({
+          color: cfg.color || '#57F287',
+          author: { name: `${user.tag || user.username || 'Nouveau membre'} vient d'arriver !` },
+          title: `👋 Bienvenue sur ${member.guild.name} !`,
+          content: memberPing,
+          // `text` brut : ui.v2panel découpe lui-même les paragraphes et
+          // pose les séparateurs NATIFS pleine largeur entre eux.
+          description: text,
+          fields: welcomeFields,
+          // 🎴 La carte générée est une pièce jointe → MediaGallery en
+          //    `attachment://` (en V2 une pièce jointe n'apparaît que si un
+          //    composant la référence, piège n°18). Elle contient déjà
+          //    l'avatar et le pseudo en grand : pas de vignette en plus.
+          // 🖼️ Sinon : l'image configurée (fichier importé ou URL), ou l'avatar en vignette.
+          image: files.length ? 'attachment://bienvenue.png' : externalImg,
+          thumbnail: !files.length && !cfg.image && avatarUrl ? avatarUrl : '',
+          // L'iconURL du pied d'embed n'existe pas en V2 (pied en texte discret).
+          footer: false,
+        });
+        if (attachedImageRef && attachedImageRef !== 'attachment://bienvenue.png' && Array.isArray(v2Body.components)) {
+          for (const comp of v2Body.components) {
+            const inner = (comp && comp.data && Array.isArray(comp.data.components)) ? comp.data.components
+              : (comp && Array.isArray(comp.components) ? comp.components : []);
+            for (const item of inner) {
+              const items = (item && item.data && Array.isArray(item.data.items)) ? item.data.items
+                : (item && Array.isArray(item.items) ? item.items : []);
+              for (const mg of items) {
+                if (mg && mg.media && mg.media.url === 'attachment://bienvenue.png') mg.media.url = attachedImageRef;
+                if (mg && mg.data && mg.data.media && mg.data.media.url === 'attachment://bienvenue.png') mg.data.media.url = attachedImageRef;
+              }
+            }
+          }
+        }
         const welcomePayload = {
-          ...ui.v2panel({
-            color: cfg.color || '#57F287',
-            author: { name: `${user.tag || user.username || 'Nouveau membre'} vient d'arriver !` },
-            title: `👋 Bienvenue sur ${member.guild.name} !`,
-            content: memberPing,
-            // `text` brut : ui.v2panel découpe lui-même les paragraphes et
-            // pose les séparateurs NATIFS pleine largeur entre eux.
-            description: text,
-            fields: welcomeFields,
-            // 🎴 La carte générée est une pièce jointe → MediaGallery en
-            //    `attachment://` (en V2 une pièce jointe n'apparaît que si un
-            //    composant la référence, piège n°18). Elle contient déjà
-            //    l'avatar et le pseudo en grand : pas de vignette en plus.
-            // 🖼️ Sinon : l'image configurée (URL HTTP), ou l'avatar en vignette.
-            image: files.length ? 'attachment://bienvenue.png' : (cfg.image ? String(cfg.image).trim() : ''),
-            thumbnail: !files.length && !cfg.image && avatarUrl ? avatarUrl : '',
-            // L'iconURL du pied d'embed n'existe pas en V2 (pied en texte discret).
-            footer: false,
-          }),
+          ...v2Body,
           allowedMentions: mentionOpts,
           ...(files.length ? { files } : {}),
         };
@@ -222,7 +258,7 @@ async function runLeaveEvent(botId, member, opts = {}) {
   const state = store.events.all(botId, member.guild.id);
   const botRecord = store.bots.get(botId);
   if (!(state.member_leave && state.member_leave.enabled)) { trace('départ non activé'); return; }
-  const cfg = state.member_leave.config || {};
+  let cfg = state.member_leave.config || {};
   const channel = await resolveChannel(member.guild, cfg.channel);
   trace(`salon « ${cfg.channel || ''} » → ${channel ? '#' + channel.name : 'INTROUVABLE ❌'}`);
   if (!channel) return;
@@ -234,38 +270,48 @@ async function runLeaveEvent(botId, member, opts = {}) {
       // `finalContent` reste pour le mode « texte simple » (cfg.plain), qui
       // n'applique aucun séparateur.
       const finalContent = text.length > 2000 ? text.slice(0, 2000) : text;
+  const rawLeaveImg = cfg.image ? String(cfg.image).trim() : '';
+  let leaveFiles = [];
+  if (rawLeaveImg.startsWith('/api/uploads/')) {
+    try {
+      const got = await uploads.readBuffer(rawLeaveImg);
+      if (got && got.buffer && got.buffer.length) {
+        const attachName = `depart-${got.file}`;
+        leaveFiles = [{ attachment: got.buffer, name: attachName }];
+        cfg = { ...cfg, image: `attachment://${attachName}` };
+      } else {
+        cfg = { ...cfg, image: '' };
+      }
+    } catch {
+      cfg = { ...cfg, image: '' };
+    }
+  }
   if (!cfg.plain) {
     // 🏆 Panneau de départ assorti (premium par défaut) au panneau de bienvenue (membre partiel
     // possible : chaque info est optionnelle, rien ne casse).
     const user = member.user || {};
     const avatarUrl = user.displayAvatarURL ? user.displayAvatarURL({ size: 256 }) : '';
     const joinedTs = member.joinedTimestamp ? Math.floor(member.joinedTimestamp / 1000) : 0;
-    // v236 — panneau de départ en Components V2 : séparateurs NATIFS pleine
-    // largeur entre les paragraphes. Contrairement à la bienvenue, le départ
-    // n'envoie JAMAIS de pièce jointe (pas de carte image) → le webhook + V2 est
-    // toujours valable ici, aucun branchement nécessaire.
-    const ok = await require('../queue').send(channel, ui.v2panel({
-      color: cfg.color || '#ED4245',
-      // 👤 Un seul avatar : porté par l'image ou la vignette, pas en author.
-      author: { name: `${user.tag || user.username || 'Un membre'} s'en va…` },
-      description: text,
-      fields: [
-        { name: '👥 Membres restants', value: `**${member.guild.memberCount || '?'}**`, inline: true },
-        // v241 — `<t:…:R>` rend « il y a 1 jour », ce qui donnait la phrase
-        // cassée « Était membre depuis il y a 1 jour ». On affiche une DURÉE.
-        // ⚠️ `joinedTs` est en SECONDES (divisé par 1000 ci-dessus) alors que
-        // `dureeDepuis` attend des millisecondes : sans cette conversion la
-        // durée affichait « 56 ans » (Date.now() - secondes ≈ Date.now()).
-        ...(joinedTs ? [{ name: '🕐 Membre pendant', value: dureeDepuis(joinedTs * 1000), inline: true }] : []),
-      ],
-      // 🖼️ L'image configurée est le visuel ; pas de vignette en double.
+    const ok = await require('../queue').send(channel, {
+      ...ui.v2panel({
+        color: cfg.color || '#ED4245',
+        // 👤 Un seul avatar : porté par l'image ou la vignette, pas en author.
+        author: { name: `${user.tag || user.username || 'Un membre'} s'en va…` },
+        description: text,
+        fields: [
+          { name: '👥 Membres restants', value: `**${member.guild.memberCount || '?'}**`, inline: true },
+          ...(joinedTs ? [{ name: '🕐 Membre pendant', value: dureeDepuis(joinedTs * 1000), inline: true }] : []),
+        ],
+        // 🖼️ L'image configurée est le visuel ; pas de vignette en double.
       image: cfg.image ? String(cfg.image).trim() : '',
       thumbnail: !cfg.image && avatarUrl ? avatarUrl : '',
       footer: false,
-    })).then(() => true).catch((e) => { trace('envoi ÉCHOUÉ : ' + e.message); return false; });
+      }),
+      ...(leaveFiles.length ? { files: leaveFiles } : {}),
+    }).then(() => true).catch((e) => { trace('envoi ÉCHOUÉ : ' + e.message); return false; });
     trace(ok ? 'panneau de départ envoyé ✅' : 'panneau NON envoyé ❌ (permissions ?)');
   } else {
-    await require('../queue').send(channel, { content: finalContent }).catch(() => {});
+    await require('../queue').send(channel, { content: finalContent, ...(leaveFiles.length ? { files: leaveFiles } : {}) }).catch(() => {});
   }
   if (opts.test) return; // en test : pas de journal serveur
   await logging.log(botId, member.guild, {

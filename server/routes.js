@@ -185,71 +185,33 @@ router.get('/tickets/panel-banner/:guildId.gif', (req, res) => servePanelBannerP
 
 // ============================================================
 // 🖼️ Images importées par les utilisateurs (panneaux de tickets,
-// MP de fermeture…) — stockées dans le dossier de données.
 // ============================================================
-function uploadsDir() {
-  return path.join(process.env.BOTDEV_DATA_DIR || path.join(__dirname, '..'), 'uploads');
-}
-
-function parseImageUpload(dataUrl) {
-  if (typeof dataUrl !== 'string' || dataUrl.length > 3 * 1024 * 1024) return null;
-  const match = dataUrl.match(/^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/i);
-  if (!match) return null;
-  const type = `image/${match[1].toLowerCase()}`;
-  const encoded = match[2];
-  if (encoded.length % 4 !== 0) return null;
-  const buffer = Buffer.from(encoded, 'base64');
-  if (!buffer.length || buffer.length > 2 * 1024 * 1024 || buffer.toString('base64') !== encoded) return null;
-  const signatures = {
-    'image/png': buffer.length >= 24 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
-    'image/jpeg': buffer.length >= 4 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff,
-    'image/gif': buffer.length >= 10 && ['GIF87a', 'GIF89a'].includes(buffer.subarray(0, 6).toString('ascii')),
-    'image/webp': buffer.length >= 16 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP',
-  };
-  if (!signatures[type]) return null;
-  const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[type];
-  return { buffer, type, ext };
-}
+// Images importées (bannières de bienvenue, panneaux tickets, MP de fermeture…)
+// — stockées dans le dossier de données + miroir GitHub si configuré.
+// ============================================================
+const uploads = require('./uploads');
 
 router.post('/bots/:id/guilds/:guildId/uploads', requireAuth, async (req, res) => {
   const bot = getAnyBot(req, res);
   if (!bot) return;
   const guildId = req.params.guildId;
   if (!(await userCanManageGuild(req, guildId))) return res.status(403).json({ error: 'Permission refusée.' });
-  const image = parseImageUpload((req.body || {}).data);
-  if (!image) return res.status(400).json({ error: 'Image invalide · formats acceptés : PNG, JPEG, GIF, WebP (2 Mo maximum).' });
   try {
-    const metadata = await require('sharp')(image.buffer, { limitInputPixels: 20_000_000, failOn: 'error' }).metadata();
-    if (metadata.format !== image.ext.replace('jpg', 'jpeg') || !metadata.width || !metadata.height
-      || metadata.width > 10000 || metadata.height > 10000) {
-      return res.status(400).json({ error: 'Fichier non reconnu comme image valide.' });
-    }
-  } catch {
-    return res.status(400).json({ error: 'Fichier non reconnu comme image valide.' });
+    const saved = await uploads.save(bot.id, guildId, (req.body || {}).data);
+    return res.json({ url: saved.url });
+  } catch (e) {
+    return res.status(400).json({ error: e.message || 'Fichier non reconnu comme image valide.' });
   }
-  const dir = uploadsDir();
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try { fs.chmodSync(dir, 0o700); } catch {}
-  const file = `${bot.id}-${guildId}-${Date.now()}-${crypto.randomBytes(12).toString('hex')}.${image.ext}`;
-  fs.writeFileSync(path.join(dir, file), image.buffer, { mode: 0o600, flag: 'wx' });
-  return res.json({ url: `/api/uploads/${file}` });
 });
 
-router.get('/uploads/:file', (req, res) => {
-  const file = String(req.params.file || '');
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,180}\.(?:png|jpe?g|gif|webp)$/i.test(file) || file.includes('..')) return res.status(404).end();
-  const dir = uploadsDir();
-  const resolvedDir = path.resolve(dir);
-  const p = path.resolve(resolvedDir, file);
-  const relative = path.relative(resolvedDir, p);
-  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return res.status(404).end();
-  try { if (!fs.lstatSync(p).isFile()) return res.status(404).end(); } catch { return res.status(404).end(); }
-  const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
-  res.set('Content-Type', types[path.extname(file).toLowerCase()]);
+router.get('/uploads/:file', async (req, res) => {
+  const got = await uploads.readBuffer(req.params.file);
+  if (!got) return res.status(404).end();
+  res.set('Content-Type', got.mime);
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Content-Security-Policy', "default-src 'none'; sandbox");
   res.set('Cache-Control', 'public, max-age=86400');
-  res.sendFile(p, (err) => { if (err && !res.headersSent) res.status(404).end(); });
+  res.send(got.buffer);
 });
 
 // Emoji sûr (même règle que le bot) : évite de stocker des emojis invalides
