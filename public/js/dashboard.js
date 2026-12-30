@@ -3344,6 +3344,12 @@ Dashboard.renderers.tickets = async (content, data) => {
   if (advancedData.channel && !textChannels.some((ch) => advancedData.channel === ch.id || advancedData.channel === `#${ch.name}`)) {
     advChannelOptions.push(`<option value="${App.escapeHtml(advancedData.channel)}" selected>${App.escapeHtml(advancedData.channel)} (actuel)</option>`);
   }
+  const DEFAULT_ADV_IMAGE = '/icons/support-banner.png';
+  const advIsDefaultImage = (u) => {
+    const val = String(u || '').trim();
+    return !val || val === DEFAULT_ADV_IMAGE || val.endsWith(DEFAULT_ADV_IMAGE);
+  };
+  const advIsCustomImage = !advIsDefaultImage(advancedData.image_url);
   c3.innerHTML += `
     <div class="adv-builder-status"><span class="dash-badge ok">Ticket avancé</span><span class="adv-status-copy">${advancedData.id ? 'Configuration enregistrée' : 'Pas encore configuré'}</span></div>
     <label class="dash-label">Nom du Ticket avancé</label>
@@ -3355,8 +3361,29 @@ Dashboard.renderers.tickets = async (content, data) => {
     </select>
     <label class="dash-label">Salon du Ticket avancé</label>
     <select class="dash-select" id="adv-channel" style="max-width:360px">${advChannelOptions.join('')}</select>
-    <label class="dash-label">Image en haut du panneau (URL https, optionnelle)</label>
-    <input class="dash-input" id="adv-image" value="${App.escapeHtml(advancedData.image_url)}" placeholder="https://.../image.png" />
+    <label class="dash-label">Image en haut du panneau (GIF, bannière ou URL, optionnelle)</label>
+    <div class="dash-welcome-img-field">
+      <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" id="adv-image-file" hidden />
+      <div class="dash-welcome-dropzone ${advIsCustomImage ? 'has-file' : ''}" id="adv-dropzone">
+        <div class="dash-welcome-drop-copy">
+          <span class="dash-welcome-drop-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </span>
+          <div class="dash-welcome-drop-text">
+            <strong id="adv-drop-title">${advIsCustomImage ? 'Fichier uploadé' : 'Glissez-déposez un GIF ou une image ici'}</strong>
+            <small id="adv-drop-hint">${advIsCustomImage ? 'Affiché en haut du panneau Discord ci-dessous (pensez à enregistrer).' : 'PNG, JPG, GIF, WebP (2 Mo max) · s’affiche en haut du panneau sur Discord (bannière par défaut active sinon)'}</small>
+          </div>
+        </div>
+        <div class="dash-welcome-drop-actions">
+          <button class="dash-btn dash-welcome-upload" type="button" id="adv-upload-btn">Upload fichier</button>
+          <button class="dash-btn dash-btn-ghost" type="button" id="adv-reset-btn" ${advIsCustomImage ? '' : 'hidden'}>Par défaut</button>
+        </div>
+      </div>
+      <div class="dash-welcome-url-row">
+        <span class="dash-welcome-url-lbl">Ou lien URL :</span>
+        <input class="dash-input" id="adv-image" value="${App.escapeHtml(advancedData.image_url)}" placeholder="https://.../image.png ou .gif" />
+      </div>
+    </div>
     <label class="dash-label">Message au-dessus du panneau (optionnel)</label>
     <textarea class="dash-input" id="adv-message" rows="2" maxlength="1900" placeholder="Choisissez le service dont vous avez besoin…">${App.escapeHtml(advancedData.message)}</textarea>
     <label class="dash-label">Texte du menu déroulant (par défaut : « Choisissez un type de ticket… »)</label>
@@ -3396,9 +3423,16 @@ Dashboard.renderers.tickets = async (content, data) => {
   };
   const advRenderPreview = () => {
     const mode = c3.querySelector('#adv-mode').value;
-    const imageUrl = c3.querySelector('#adv-image').value.trim();
-    const imageOk = /^https:\/\//i.test(imageUrl) || /^\/icons\/[a-zA-Z0-9._-]+$/i.test(imageUrl);
-    const imagePreview = imageOk ? `<img class="adv-dc-banner" src="${App.escapeHtml(imageUrl)}" alt="" />` : '';
+    const rawImageUrl = c3.querySelector('#adv-image').value.trim();
+    const imageUrl = rawImageUrl || DEFAULT_ADV_IMAGE;
+    const imageOk = /^https:\/\//i.test(imageUrl)
+      || /^\/icons\/[a-zA-Z0-9._-]+$/i.test(imageUrl)
+      || /^\/api\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|gif|webp)$/i.test(imageUrl);
+    const effectiveImg = imageOk ? imageUrl : DEFAULT_ADV_IMAGE;
+    const isGif = /\.gif(?:$|\?)/i.test(effectiveImg);
+    const isCustom = !advIsDefaultImage(effectiveImg);
+    const previewTag = isGif ? 'GIF animé · en direct' : (isCustom ? 'Bannière personnalisée' : 'Mis à jour en direct');
+    const imagePreview = `<img class="adv-dc-banner" src="${App.escapeHtml(effectiveImg)}" alt="" />`;
     const titleText = c3.querySelector('#adv-name').value.trim() || 'Créer un ticket';
     const rawMsg = c3.querySelector('#adv-message').value.trim() || 'Choisissez le type de ticket qui correspond à votre demande :';
     const msgParts = rawMsg.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
@@ -3436,7 +3470,13 @@ Dashboard.renderers.tickets = async (content, data) => {
     const footerHtml = footerText
       ? `${sepHtml}<div class="adv-dc-footer">${App.escapeHtml(footerText)}</div>`
       : '';
-    c3.querySelector('#adv-preview').innerHTML = App.assainir(`<div class="adv-preview-title">👀 Aperçu Discord <span>Mis à jour en direct</span></div><div class="adv-discord-preview">${imagePreview}<div class="adv-discord-title">${App.escapeHtml(titleText)}</div>${introHtml}${sepHtml}${body}${footerHtml}</div>`);
+    const previewBox = c3.querySelector('#adv-preview');
+    previewBox.innerHTML = App.assainir(`<div class="adv-preview-title">👀 Aperçu Discord <span>${previewTag}</span></div><div class="adv-discord-preview">${imagePreview}<div class="adv-discord-title">${App.escapeHtml(titleText)}</div>${introHtml}${sepHtml}${body}${footerHtml}</div>`);
+    const bannerEl = previewBox.querySelector('.adv-dc-banner');
+    if (bannerEl) bannerEl.addEventListener('error', () => {
+      if (bannerEl.getAttribute('src') !== DEFAULT_ADV_IMAGE) bannerEl.src = DEFAULT_ADV_IMAGE;
+      else bannerEl.style.display = 'none';
+    });
   };
   const advRenderTypes = () => {
     advTypesEl.innerHTML = '';
@@ -3545,8 +3585,71 @@ Dashboard.renderers.tickets = async (content, data) => {
   };
   advRenderTypes();
   advRenderPreview();
+  const advImgInput = c3.querySelector('#adv-image');
+  const advFileInput = c3.querySelector('#adv-image-file');
+  const advDropzone = c3.querySelector('#adv-dropzone');
+  const advDropTitle = c3.querySelector('#adv-drop-title');
+  const advDropHint = c3.querySelector('#adv-drop-hint');
+  const advUploadBtn = c3.querySelector('#adv-upload-btn');
+  const advResetBtn = c3.querySelector('#adv-reset-btn');
+  const advDefaultHint = 'PNG, JPG, GIF, WebP (2 Mo max) · s’affiche en haut du panneau sur Discord (bannière par défaut active sinon)';
+  const advSyncDropzone = (fromUpload = false) => {
+    const val = String(advImgInput.value || '').trim();
+    const isCustom = !advIsDefaultImage(val);
+    if (advResetBtn) advResetBtn.hidden = !isCustom;
+    if (advDropzone) advDropzone.classList.toggle('has-file', isCustom);
+    if (advDropTitle) {
+      if (!isCustom) advDropTitle.textContent = 'Glissez-déposez un GIF ou une image ici';
+      else advDropTitle.textContent = fromUpload ? 'Fichier uploadé' : (/^\/api\/uploads\//i.test(val) ? 'Fichier uploadé' : 'Lien / image configurée');
+    }
+    if (advDropHint) {
+      advDropHint.textContent = isCustom ? 'Affiché en haut du panneau Discord ci-dessous (pensez à enregistrer).' : advDefaultHint;
+    }
+  };
+  const advHandleFile = async (file) => {
+    if (!file) return;
+    advUploadBtn.disabled = true;
+    advUploadBtn.textContent = 'Upload…';
+    advDropzone.classList.add('is-uploading');
+    try {
+      const url = await Dashboard.uploadImage(file);
+      if (!url) throw new Error('image refusée par le serveur');
+      advImgInput.value = url;
+      advSyncDropzone(true);
+      advRenderPreview();
+      App.toast('Fichier uploadé ! Regardez l’aperçu ci-dessous puis enregistrez.');
+    } catch (err) {
+      App.toast('Erreur : ' + (err.message || 'image refusée'), 'error');
+    } finally {
+      advUploadBtn.disabled = false;
+      advUploadBtn.textContent = 'Upload fichier';
+      advDropzone.classList.remove('is-uploading');
+      advFileInput.value = '';
+    }
+  };
+  if (advUploadBtn && advFileInput) {
+    advUploadBtn.onclick = () => advFileInput.click();
+    advFileInput.onchange = () => advHandleFile(advFileInput.files && advFileInput.files[0]);
+  }
+  if (advDropzone) {
+    advDropzone.addEventListener('dragover', (e) => { e.preventDefault(); advDropzone.classList.add('is-dragover'); });
+    advDropzone.addEventListener('dragleave', (e) => { if (!advDropzone.contains(e.relatedTarget)) advDropzone.classList.remove('is-dragover'); });
+    advDropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      advDropzone.classList.remove('is-dragover');
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) advHandleFile(file);
+    });
+  }
+  if (advResetBtn) {
+    advResetBtn.onclick = () => {
+      advImgInput.value = DEFAULT_ADV_IMAGE;
+      advSyncDropzone(false);
+      advRenderPreview();
+    };
+  }
   c3.querySelector('#adv-name').oninput = advRenderPreview;
-  c3.querySelector('#adv-image').oninput = advRenderPreview;
+  advImgInput.oninput = () => { advSyncDropzone(false); advRenderPreview(); };
   c3.querySelector('#adv-message').oninput = advRenderPreview;
   c3.querySelector('#adv-placeholder').oninput = advRenderPreview;
   c3.querySelector('#adv-footer').oninput = advRenderPreview;

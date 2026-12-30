@@ -44,7 +44,9 @@ function safeId(value, fallback) {
 
 function safeImage(value) {
   const image = String(value || '').trim().slice(0, 500);
-  return /^https:\/\//i.test(image) ? image : '';
+  if (/^https:\/\//i.test(image)) return image;
+  if (/^\/api\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|gif|webp)$/i.test(image)) return image;
+  return '';
 }
 
 function normalizeType(raw = {}, index = 0) {
@@ -102,19 +104,23 @@ function buttonLabelFor(type) {
   return type.button_label || `Envoyer un ticket ${type.label.toLowerCase()}`;
 }
 
-function buildPanelPayload(config) {
+function buildPanelPayload(config, opts = {}) {
   const cfg = normalizeConfig(config);
   if (!cfg.id) throw new Error('Le panneau personnalisé n\'est pas encore enregistré.');
   if (!cfg.types.length) throw new Error('Ajoutez au moins un type de ticket personnalisé.');
+
+  const attachedRef = String((opts && opts.attachedImageRef) || '').trim();
+  const resolvedImageUrl = attachedRef
+    || (/^https:\/\//i.test(cfg.image_url) ? cfg.image_url : (cfg.image_url ? DEFAULT_IMAGE : ''));
 
   // Bouton placé sous chaque type (ActionRow) pour éviter toute troncature
   // sur mobile, et sans pastille couleur forcée ni bordure verticale colorée.
   // v308/v309 — AUCUNE ligne verticale colorée sur les panneaux du système de
   // tickets : le conteneur garde sa bordure neutre. Les boutons gardent leur style.
   const container = new ContainerBuilder();
-  if (cfg.image_url) {
+  if (resolvedImageUrl) {
     container.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(cfg.image_url))
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(resolvedImageUrl))
     );
   }
   container
@@ -125,7 +131,7 @@ function buildPanelPayload(config) {
   // cfg.message est déjà borné à 1900 caractères (normalizeConfig).
   const introParts = ui.paragraphs(cfg.message || 'Choisissez le type de ticket qui correspond à votre demande :');
   const footerAdded = Boolean(String(cfg.footer_text || '').trim());
-  const baseFixed = 1 + (cfg.image_url ? 2 : 0) + 1 + (footerAdded ? 2 : 0);
+  const baseFixed = 1 + (resolvedImageUrl ? 2 : 0) + 1 + (footerAdded ? 2 : 0);
   const minButtonsNeeded = cfg.mode === 'buttons'
     ? (1 + Math.ceil(cfg.types.length / 5) + cfg.types.length)
     : 3;
@@ -277,10 +283,26 @@ async function sendPanel(botId, guildId, client) {
   const channel = panels.findChannelInGuild(guild, stored.channel);
   if (!channel || typeof channel.send !== 'function') throw new Error('Salon du nouveau panneau introuvable ou non envoyable.');
 
-  const payload = buildPanelPayload(stored);
+  let files = [];
+  let attachedImageRef = '';
+  if (stored.image_url && stored.image_url.startsWith('/api/uploads/')) {
+    try {
+      const got = await require('../uploads').readBuffer(stored.image_url);
+      if (got && got.buffer && got.buffer.length) {
+        const attachName = `panel-${got.file}`;
+        files = [{ attachment: got.buffer, name: attachName }];
+        attachedImageRef = `attachment://${attachName}`;
+      }
+    } catch {}
+  }
+
+  const payload = buildPanelPayload(stored, { attachedImageRef });
   // Envoie d'abord le nouveau panneau : si Discord refuse, l'ancien reste
   // intact. On ne supprime que le précédent panneau de ce système.
-  const sent = await channel.send(payload);
+  const sent = await channel.send({
+    ...payload,
+    ...(files.length ? { files } : {}),
+  });
   await deletePreviousPanel(guild, stored);
   store.advancedTickets.setPanelMessage(botId, guildId, sent.id, channel.id);
   return sent;

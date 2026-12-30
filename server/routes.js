@@ -3133,6 +3133,7 @@ router.put('/bots/:id/guilds/:guildId/advanced-tickets', requireAuth, async (req
           const img = String(body.image_url || '').trim().slice(0, 500);
           if (/^https:\/\//i.test(img)) return img;
           if (/^\/icons\/[a-zA-Z0-9._-]+$/i.test(img)) return `https://hoxera.is-a.dev${img}`;
+          if (/^\/api\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|gif|webp)$/i.test(img)) return img;
           return '';
         })()
       : (current.image_url || ''),
