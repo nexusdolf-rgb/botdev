@@ -3751,12 +3751,13 @@ Dashboard.renderers.tickets = async (content, data) => {
     const d = App.el('<details class="tk-inner tk-fold"></details>');
     d.appendChild(App.el(`<summary class="tk-fold-sum">${label}</summary>`));
     const body = App.el('<div class="tk-fold-body"></div>');
-    Array.from(card.childNodes).forEach((n) => {
-      if (n.classList && n.classList.contains('card-head')) return;
-      body.appendChild(n);
-    });
+    const head = card.querySelector(':scope > .card-head');
+    if (head) head.remove();
+    card.classList.remove('dash-card', 'tk-classic-card', 'adv-builder-card', 'is-folded');
+    card.removeAttribute('data-dash-card');
+    card.removeAttribute('data-carte-pliable');
+    body.appendChild(card);
     d.appendChild(body);
-    card.remove();
     const previewEl = host.querySelector('#t-preview');
     if (previewEl) host.insertBefore(d, previewEl);
     else host.appendChild(d);
@@ -3810,9 +3811,9 @@ Dashboard.renderers.welcome = async (content, data) => {
     const toggleRow = App.el(`<div style="display:flex;align-items:center;justify-content:space-between;margin:8px 0 4px"><label class="dash-label" style="margin:0">Activer</label><label class="switch"><input type="checkbox" ${ev.enabled ? 'checked' : ''} /><span class="slider"></span></label></div>`);
     c.appendChild(toggleRow);
     const toggle = toggleRow.querySelector('input');
-    // Événement coupé : le bloc reste lisible (0,45 rendait les libellés
-    // illisibles sur fond clair) mais n'accepte aucun clic.
-    const cfgZone = App.el(`<div style="${ev.enabled ? '' : 'opacity:.62;pointer-events:none'}"></div>`);
+    // Événement coupé : on atténue visuellement les réglages, tout en
+    // gardant la saisie et les boutons d'enregistrement/test cliquables.
+    const cfgZone = App.el(`<div style="${ev.enabled ? '' : 'opacity:.62'}"></div>`);
 
     (Array.isArray(def.config) ? def.config : []).forEach((f) => {
       if (f.type === 'checkbox') {
@@ -4256,13 +4257,15 @@ Dashboard.renderers.welcome = async (content, data) => {
       cfgZone.appendChild(pv);
       setTimeout(renderPv, 0);
     }
-    const save = App.el(`<button class="dash-save-action dash-btn dash-btn-primary" style="margin-top:12px">Enregistrer</button>`);
-    cfgZone.appendChild(save);
+    c.appendChild(cfgZone);
+    const actionsRow = App.el(`<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"></div>`);
+    const save = App.el(`<button class="dash-save-action dash-btn dash-btn-primary">Enregistrer</button>`);
+    actionsRow.appendChild(save);
     // Bouton de test réel (arrivée / départ) : le bot envoie le vrai
     // message dans le vrai salon, avec TOI comme membre — vérification
     // instantanée sans quitter le serveur.
     if (key === 'member_join' || key === 'member_leave') {
-      const testBtn = App.el(`<button class="dash-btn" style="margin-top:12px;margin-left:8px">Tester ${key === 'member_join' ? 'l\'arrivée' : 'le départ'}</button>`);
+      const testBtn = App.el(`<button class="dash-btn">Tester ${key === 'member_join' ? 'l\'arrivée' : 'le départ'}</button>`);
       testBtn.onclick = async () => {
         testBtn.disabled = true; testBtn.textContent = 'Envoi…';
         try {
@@ -4271,9 +4274,9 @@ Dashboard.renderers.welcome = async (content, data) => {
         } catch (e) { App.toast(e.message, 'error'); }
         testBtn.disabled = false; testBtn.textContent = `Tester ${key === 'member_join' ? 'l’arrivée' : 'le départ'}`;
       };
-      cfgZone.appendChild(testBtn);
+      actionsRow.appendChild(testBtn);
     }
-    c.appendChild(cfgZone);
+    c.appendChild(actionsRow);
 
     // Synchronise le champ hex avec le sélecteur de couleur
     const colorPicker = cfgZone.querySelector('input[type=color]');
@@ -4284,8 +4287,7 @@ Dashboard.renderers.welcome = async (content, data) => {
     }
 
     toggle.onchange = () => {
-      cfgZone.style.opacity = toggle.checked ? '' : '.45';
-      cfgZone.style.pointerEvents = toggle.checked ? '' : 'none';
+      cfgZone.style.opacity = toggle.checked ? '' : '.62';
     };
 
     save.onclick = async () => {
@@ -4311,6 +4313,7 @@ Dashboard.renderers.welcome = async (content, data) => {
       });
       try {
         await App.api(`/bots/${bot.id}/guilds/${guildId}/events/${key}`, { method: 'PUT', body: { enabled: toggle.checked, config } });
+        App.retourEnregistrement(save);
         App.toast('Événement enregistré.');
       } catch (e) { App.toast(e.message, 'error'); }
     };

@@ -34,7 +34,7 @@ async function on(botId, guild, byTag) {
     if (!perms || !perms.has(PermissionsBitField.Flags.ViewChannel)) continue;
     const wasDenied = !perms.has(PermissionsBitField.Flags.SendMessages);
     locked.push({ id: ch.id, wasDenied });
-    if (!wasDenied) {
+    if (!wasDenied && ch.permissionOverwrites && typeof ch.permissionOverwrites.edit === 'function') {
       await ch.permissionOverwrites.edit(everyone, { SendMessages: false }).catch(() => {});
     }
   }
@@ -59,7 +59,7 @@ async function off(botId, guild, byTag) {
   for (const e of existing) {
     const ch = guild.channels.cache.get(e.id);
     if (!ch || (typeof ch.isTextBased === 'function' && !ch.isTextBased())) continue;
-    if (!e.wasDenied) {
+    if (!e.wasDenied && ch.permissionOverwrites && typeof ch.permissionOverwrites.delete === 'function') {
       await ch.permissionOverwrites.delete(guild.roles.everyone).catch(() => {});
       reopened++;
     }

@@ -608,7 +608,7 @@ App.router.parse = () => {
   return { parts, query: query ? new URLSearchParams(query) : null };
 };
 
-App.router.go = (path) => { location.hash = `#/${path}`; };
+App.router.go = (path) => { location.hash = `#/${String(path || '').replace(/^\/+/, '')}`; };
 
 // Une seule page du site a le droit d'etre indexee : l'accueil (et les fiches
 // publiques). Le dashboard, l'administration et les vues transitaires passent
@@ -625,6 +625,9 @@ App.marquageIndexation = (publique) => {
 };
 
 App.router.run = async () => {
+  const pal = document.querySelector('#dash-palette');
+  if (pal) pal.remove();
+  if (window.Dashboard && typeof Dashboard.ddCloseAll === 'function') Dashboard.ddCloseAll();
   // v364 : chaque navigation prend un numero. Une vue dont les arrivees
   // reseau trainaient ne repeint plus la page par-dessus celle demandee depuis
   // (l'ancien code ecrivait dans le DOM apres un await, sans verifier).

@@ -99,7 +99,7 @@ check('sélecteur multiple : une seule bordure',
   CSS.includes('width: 100% !important;') &&
   CSS.includes('.dashboard-shell-host .discord-multi-picker { flex-direction: column !important; align-items: stretch !important; }'));
 check('bloc désactivé : contraste remonté de 0,45 à 0,62',
-  JS.includes('opacity:.62;pointer-events:none') && !JS.includes('opacity:.45;pointer-events:none'));
+  JS.includes('opacity:.62') && !JS.includes('opacity:.45') && !JS.includes("'.45'"));
 
 // — 9. Le banc de capture mesure le vrai serveur ——————————————————————————————
 const BANC = lecture('test/tools/audit-mobile.js');
