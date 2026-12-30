@@ -7,7 +7,7 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
 const ui = require('./ui');
 
-const VERSION = 361;
+const VERSION = 406;
 const DASHBOARD_URL = 'https://hoxera.is-a.dev';
 const SUPPORT_URL = 'https://discord.gg/BNCAVsyAvq';
 const AUTO_REVERT_MS = 2 * 60 * 1000;
@@ -15,6 +15,33 @@ const SELECT_ID = (botId) => `hx-upd:${botId}`;
 
 // Plus récent en premier. Menu Discord = 25 options max (accueil + 24 versions).
 const VERSIONS = [
+  {
+    v: 406, date: '03/10', title: 'Ticket avancé : upload GIF/bannière, aperçu en direct & anti-429',
+    new: [
+      'Ajout de la zone **Upload fichier** (PNG, JPG, GIF animé, WebP) au-dessus du lien URL dans le **Ticket avancé**, avec bouton **Par défaut**.',
+      'Les **GIF animés** et bannières importés depuis votre galerie s’affichent directement en haut du panneau sur Discord.',
+    ],
+    improved: [
+      'L’aperçu Discord en direct du **Ticket avancé** prévisualise immédiatement votre GIF ou bannière personnalisée (sinon la bannière par défaut reste active).',
+      'Bouclier anti-429 persistant et file de démarrage séquentielle pour garder le bot stable après chaque redémarrage.',
+    ],
+    fixed: [
+      'Prise en charge complète des fichiers `/api/uploads/...` dans les routes et pièces jointes du Ticket avancé, sans toucher au Ticket classique ni au Ticket menu.',
+    ],
+  },
+  {
+    v: 405, date: '03/10', title: 'Upload Bienvenue/Départ, sécurité renforcée & confort du dashboard',
+    new: [
+      'Zone **Upload fichier** avec aperçu Discord en direct pour **Bienvenue** (fond de carte 880×280) et **Départ**, entièrement autonomes.',
+    ],
+    improved: [
+      'Défilement complet sur la modale *Choisissez un serveur*, la barre latérale et le mobile, tri des serveurs et contraste renforcé en mode clair.',
+      'Icônes nettes 16 px dans l’Espace fondateur et nettoyage typographique du pied de page et de la page d’accueil.',
+    ],
+    fixed: [
+      'Durcissement sécurité complet (CSRF, IDOR, transactions économiques atomiques et liens HTTPS).',
+    ],
+  },
   {
     v: 361, date: '03/10', title: 'Ticket avancé : boutons complets sous chaque bloc et aperçu fidèle',
     new: ['Chaque bouton du **Ticket avancé** s’affiche désormais **sous** son bloc texte sur Discord pour rester 100 % lisible sur mobile sans troncature.'],
