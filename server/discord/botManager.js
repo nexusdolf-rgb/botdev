@@ -153,6 +153,24 @@ async function connect(botId, record, intents, degradedHint) {
   }
   const client = new Client(clientOpts);
 
+  // 🛡️ Bouclier REST global : tout HTTP 429 remonté par @discordjs/rest active
+  // la pause globale persistante (même en cas de redéploiement Render immédiat).
+  if (client.rest && typeof client.rest.on === 'function') {
+    client.rest.on('rateLimited', (info) => {
+      try {
+        const waitMs = Number((info && (info.timeToReset ?? info.retryAfter)) || 0);
+        const route = String((info && (info.route || info.url)) || 'discord-rest').slice(0, 120);
+        const isGlobal = Boolean(info && info.global);
+        startupQueue.recordRestRateLimit({ retryAfterMs: waitMs, global: isGlobal, route }, { store });
+        try { require('../resilience').recordFailure('discord-429'); } catch {}
+        if (isGlobal || waitMs >= 5000) {
+          console.warn(`[BotDev] 🧊 HTTP 429 REST détecté (bot ${botId}, ${isGlobal ? 'GLOBAL' : route}) — pause ~${Math.ceil(Math.max(waitMs, 2000) / 1000)}s`);
+          try { require('../health').recordError('discord-429', `${isGlobal ? 'GLOBAL ' : ''}${route}`.slice(0, 180)); } catch {}
+        }
+      } catch {}
+    });
+  }
+
   const entry = { client, record };
   entry.startedAt = Date.now();
   clients.set(botId, entry);
@@ -484,7 +502,7 @@ function attachListeners(botId, entry) {
       // 1) Tâches globales prioritaires
       tasks.push({
         label: 'global-commands',
-        run: () => syncGlobalCommands(botId),
+        run: () => syncGlobalCommands(botId, { startup: true, respectCooldown: true }),
       });
       tasks.push({
         label: 'bot-about',
@@ -496,6 +514,7 @@ function attachListeners(botId, entry) {
       });
       tasks.push({
         label: 'bot-banner',
+        optionalOnRateLimit: true,
         run: async () => {
           const meInfo = await entry.client.rest.get('/users/@me');
           if (meInfo && meInfo.banner) {
@@ -516,6 +535,7 @@ function attachListeners(botId, entry) {
         });
         tasks.push({
           label: `bot-role:${g.id}`,
+          optionalOnRateLimit: true,
           run: () => syncBotRoleName(botId, client, g),
         });
         tasks.push({
@@ -524,6 +544,7 @@ function attachListeners(botId, entry) {
         });
         tasks.push({
           label: `invites:${g.id}`,
+          optionalOnRateLimit: true,
           run: () => community.cacheInvites(botId, g),
         });
       }
@@ -532,6 +553,8 @@ function attachListeners(botId, entry) {
       const qStats = await startupQueue.runSequentialQueue(tasks, {
         initialDelayMs: 1500,
         gapMs: 500,
+        jitterMs: 250,
+        store,
         shouldContinue: () => {
           const live = clients.get(botId);
           return Boolean(live && live.client === client && client.isReady());
@@ -540,7 +563,7 @@ function attachListeners(botId, entry) {
           console.error(`[BotDev] file démarrage (${label}, bot ${botId}) :`, (err && err.message) || err);
         },
       });
-      console.log(`[BotDev] 🛡️ bot ${botId} : file terminée (${qStats.ran} ok, ${qStats.errors} err, ${qStats.pausedOnRateLimit} pause(s)${qStats.stoppedEarly ? ', interrompue' : ''})`);
+      console.log(`[BotDev] 🛡️ bot ${botId} : file terminée (${qStats.ran} ok, ${qStats.skipped} délestée(s), ${qStats.errors} err, ${qStats.pausedOnRateLimit} pause(s)${qStats.stoppedEarly ? ', interrompue' : ''})`);
     } catch (e) { console.error(`[BotDev] ready error (bot ${botId}):`, e.message); }
   });
 
@@ -879,6 +902,7 @@ function applyPresence(record, opts = {}) {
   const pushFrame = (advance) => {
     try {
       if (!client || !client.user) return;
+      if (advance && startupQueue.isRestRateLimited(store)) return;
       const latest = (store.bots && store.bots.get && store.bots.get(record.id)) || record;
       const frames = presenceFrames(client, latest.status_text);
       if (advance) entry.presenceIndex = ((entry.presenceIndex || 0) + 1) % frames.length;
@@ -911,6 +935,7 @@ function applyPresence(record, opts = {}) {
 // les anciennes copies « par serveur » (sinon chaque commande apparaissait
 // en double : version globale + version serveur, parfois périmée).
 async function syncSlashCommands(botId, guildId, quiet = false) {
+  if (startupQueue.isRestRateLimited(store)) return;
   const entry = clients.get(botId);
   if (!entry || !entry.client.isReady()) return;
   const record = store.bots.get(botId);
@@ -1026,7 +1051,8 @@ function commandsSyncState(botId) {
   try { return JSON.parse(store.settings.get(syncStateKey(botId)) || '{}'); } catch { return {}; }
 }
 
-async function syncGlobalCommands(botId) {
+async function syncGlobalCommands(botId, opts = {}) {
+  if (opts && opts.respectCooldown && startupQueue.isRestRateLimited(store)) return;
   const entry = clients.get(botId);
   if (!entry || !entry.client.isReady()) return;
   const record = store.bots.get(botId);
@@ -1038,8 +1064,20 @@ async function syncGlobalCommands(botId) {
   const global = all.slice(0, 90).map(p => ({ ...p, dm_permission: false })); // plafond de sécurité (limite Discord : 100) + commandes réservées aux serveurs
   const hash = crypto.createHash('sha1').update(JSON.stringify(global)).digest('hex');
   const key = `global_cmds_${botId}`;
+  const verifiedKey = `global_cmds_verified_at_${botId}`;
   const appId = record.client_id || entry.client.user.id;
   const wantedNames = global.map((p) => p.name);
+
+  // 🛡️ Anti-429 post-déploiement : si un redéploiement Render survient moins de
+  // 10 min après une vérification déjà confirmée avec le même hash, inutile de
+  // réinterroger GET /commands tout de suite (le cycle de réparation continue).
+  if (opts && opts.startup && store.settings.get(key) === hash) {
+    const prevState = commandsSyncState(botId);
+    const verifiedAt = Number(store.settings.get(verifiedKey) || 0);
+    if (prevState && prevState.ok === true && verifiedAt > 0 && (Date.now() - verifiedAt) < 10 * 60000) {
+      return;
+    }
+  }
 
   // 🧭 v374 — on ne compare plus seulement le NOMBRE de commandes : deux listes
   // de même taille peuvent ne pas contenir les mêmes. C'est exactement le cas
@@ -1075,6 +1113,7 @@ async function syncGlobalCommands(botId) {
     }));
 
   if (store.settings.get(key) === hash && missing.length === 0 && schemaDrift.length === 0) {
+    try { store.settings.set(verifiedKey, String(Date.now())); } catch {}
     recordSyncState(botId, { ok: true, expected: wantedNames.length, registered: currentNames.length, missing: 0, schemaDrift: [], error: '' });
     try { await require('./changelog').syncOnSupportGuild(entry, record); } catch (e) { console.error('[BotDev] /update serveur support :', e.message); }
     return;
@@ -1091,6 +1130,7 @@ async function syncGlobalCommands(botId) {
   try {
     await entry.client.rest.put(`/applications/${appId}/commands`, { body: global });
     store.settings.set(key, hash);
+    try { store.settings.set(verifiedKey, String(Date.now())); } catch {}
     recordSyncState(botId, { ok: true, expected: wantedNames.length, registered: wantedNames.length, missing: 0, schemaDrift: [], error: '' });
     console.log(`[BotDev] bot ${botId} : ${global.length} commandes GLOBALES enregistrées (badge /)${all.length > 90 ? ` — ${all.length - 90} ignorées (limite Discord)` : ''}`);
     try { await require('./changelog').syncOnSupportGuild(entry, record); } catch (e) { console.error('[BotDev] /update serveur support :', e.message); }
@@ -1098,6 +1138,8 @@ async function syncGlobalCommands(botId) {
     const msg = String((e && e.message) || e);
     recordSyncState(botId, { ok: false, expected: wantedNames.length, registered: currentNames.length, missing: missing.length, schemaDrift, error: msg.slice(0, 200) });
     if (msg.includes('429') || msg.includes('rate')) {
+      const waitMs = startupQueue.extractRateLimitWaitMs(e, startupQueue.DEFAULT_RATE_PAUSE_MS);
+      startupQueue.recordRestRateLimit({ retryAfterMs: waitMs, route: 'global-commands' }, { store });
       console.log(`[BotDev] bot ${botId} : commandes globales en attente (limite de débit Discord), nouvelle tentative au prochain cycle.`);
       return;
     }
@@ -1125,6 +1167,7 @@ function aboutText() {
 }
 
 async function applyBotAbout(botId, entry) {
+  if (startupQueue.isRestRateLimited(store)) return;
   const text = aboutText();
   if (store.settings.get(`about3_${botId}`) === text) return; // déjà à jour
   try {
@@ -1142,6 +1185,7 @@ async function applyBotAbout(botId, entry) {
 // reste bloqué sur l'ancien nom). Le bot renomme donc lui-même son
 // propre rôle sur chaque serveur, à chaque démarrage.
 async function syncBotRoleName(botId, client, guild) {
+  if (startupQueue.isRestRateLimited(store)) return;
   try {
     if (!guild || !guild.roles || !client.user) return;
     const record = store.bots.get(botId);
@@ -1201,4 +1245,16 @@ function platformStats() {
   return { onlineBots, servers, members };
 }
 
-module.exports = { clients, getClient, isOnline, getGuildPerms, loginBot, reconnectBot, logoutBot, stopAll, syncSlashCommands, syncGlobalCommands, globalSyncDecision, desiredCommandPayloads, commandsSyncState, commandShape, sameCommandShape, describeCommandShape, gatewayPauseMs, getGatewayCooldown, applyPresence, presenceFrames, PRESENCE_ROTATE_MS, applyBotAbout, aboutText, publicBotInfo, platformStats, guardInteraction, wrapInteractionAudit };
+function getAnti429State() {
+  const gw = getGatewayCooldown();
+  const rest = startupQueue.getTelemetry(store);
+  return {
+    ...rest,
+    gatewayCooldownActive: Boolean(gw),
+    gatewayCooldownUntil: (gw && gw.until) || null,
+    gatewayCooldownReason: (gw && gw.reason) || '',
+    gatewayFailCount: Number((gw && gw.count) || 0),
+  };
+}
+
+module.exports = { clients, getClient, isOnline, getGuildPerms, loginBot, reconnectBot, logoutBot, stopAll, syncSlashCommands, syncGlobalCommands, globalSyncDecision, desiredCommandPayloads, commandsSyncState, commandShape, sameCommandShape, describeCommandShape, gatewayPauseMs, getGatewayCooldown, getAnti429State, applyPresence, presenceFrames, PRESENCE_ROTATE_MS, applyBotAbout, aboutText, publicBotInfo, platformStats, guardInteraction, wrapInteractionAudit };

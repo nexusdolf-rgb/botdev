@@ -319,6 +319,24 @@ async function main() {
 
   const server = app.listen(PORT, '0.0.0.0', async () => {
     console.log(`🚀 Hoxera démarré sur http://0.0.0.0:${PORT}`);
+    // 🛡️ Anti-429 post-déploiement (Render rolling deploy) : si un arrêt ou un
+    // démarrage précédent vient tout juste d'avoir lieu (< 30 s), on patiente
+    // quelques secondes pour éviter que deux conteneurs ouvrent Discord en
+    // parallèle depuis la même IP sortante.
+    try {
+      const sq = require('./discord/startupQueue');
+      const now = Date.now();
+      const deployDelayMs = sq.computeDeployDelayMs(
+        store.settings.get('last_shutdown_at'),
+        store.settings.get('last_boot_at'),
+        now
+      );
+      store.settings.set('last_boot_at', String(now));
+      if (deployDelayMs > 0) {
+        console.log(`[BotDev] 🛡️ Tampon anti-chevauchement post-déploiement (${Math.round(deployDelayMs / 1000)} s)…`);
+        await new Promise((r) => setTimeout(r, deployDelayMs));
+      }
+    } catch {}
     await provisionHoxera();
     startupBots();
   });
@@ -465,39 +483,47 @@ async function main() {
     }
   }, 30000);
 
+  const isRestBlocked = () => {
+    try { return require('./discord/startupQueue').isRestRateLimited(store); } catch { return false; }
+  };
+
   // 🔴 Annonces de live : balayage toutes les 60 secondes (TikTok,
-  // Twitch, YouTube, Kick). Le premier contrôle part aussi peu après le
-  // démarrage : un live déjà en cours n'attend pas trois minutes.
+  // Twitch, YouTube, Kick). Décalé après la file séquentielle de démarrage
+  // pour éviter toute rafale au redéploiement.
   const runLiveSweep = () => {
+    if (isRestBlocked()) return;
     try {
       const liveWatch = require('./discord/liveWatch');
       liveWatch.sweep(botManager).catch((e) => console.error('[Hoxera] live sweep :', e.message));
     } catch (e) { console.error('[Hoxera] liveWatch indisponible :', e.message); }
   };
-  setTimeout(runLiveSweep, 10000);
+  setTimeout(runLiveSweep, 25000);
   setInterval(runLiveSweep, 60000);
 
   // 📊 v264 — Compteurs en salons vocaux : balayage toutes les 2 minutes.
   // Le module ne renomme que si le chiffre a changé (limite Discord respectée).
   const runStatSweep = () => {
+    if (isRestBlocked()) return;
     try {
       require('./discord/statChannels').sweep(botManager).catch((e) => console.error('[Hoxera] stat sweep :', e.message));
     } catch (e) { console.error('[Hoxera] statChannels indisponible :', e.message); }
   };
-  setTimeout(runStatSweep, 20000);
+  setTimeout(runStatSweep, 35000);
   setInterval(runStatSweep, 120000);
 
   // 🚀 v265 — rattrapage des fins de boost survenues bot éteint (10 min).
   const runBoostSweep = () => {
+    if (isRestBlocked()) return;
     try {
       require('./discord/boostRewards').sweep(botManager).catch((e) => console.error('[Hoxera] boost sweep :', e.message));
     } catch (e) { console.error('[Hoxera] boostRewards indisponible :', e.message); }
   };
-  setTimeout(runBoostSweep, 30000);
+  setTimeout(runBoostSweep, 45000);
   setInterval(runBoostSweep, 600000);
 
   // 🎮 Événements & tournois : rappels 24 h / 1 h avant + nettoyage du passé
   const runGuildEventSweep = () => {
+    if (isRestBlocked()) return;
     try {
       const guildEvents = require('./discord/guildEvents');
       for (const [botId, entry] of botManager.clients) {
@@ -506,11 +532,12 @@ async function main() {
       }
     } catch (e) { console.error('[Hoxera] guildEvents indisponible :', e.message); }
   };
-  setTimeout(runGuildEventSweep, 15000);
+  setTimeout(runGuildEventSweep, 55000);
   setInterval(runGuildEventSweep, 60000);
 
   // ⏰ Balayage 30 s : giveaways échus + rôles temporaires expirés
   setInterval(async () => {
+    if (isRestBlocked()) return;
     for (const [botId, entry] of botManager.clients) {
       if (!entry.client.isReady()) continue;
       try { await require('./discord/tasks').sweep(botId, entry); } catch (e) { console.error('[BotDev] sweep:', e.message); }
@@ -520,7 +547,7 @@ async function main() {
   // v317 — Nettoyage auto : 1 message / salon / X secondes (pas tout d'un coup).
   let autocleanBusy = false;
   setInterval(async () => {
-    if (autocleanBusy) return;
+    if (autocleanBusy || isRestBlocked()) return;
     autocleanBusy = true;
     try {
       const autoclean = require('./discord/autoclean');
@@ -532,20 +559,25 @@ async function main() {
   }, 1000);
 
   // Réparation automatique : toutes les 10 minutes, on re-synchronise les
-  // commandes slash (par serveur + le lot global du badge /) et la bio.
+  // commandes slash et la bio de façon strictement SÉQUENTIELLE (anti-429).
   setInterval(async () => {
+    if (isRestBlocked()) return;
+    const sq = require('./discord/startupQueue');
+    const tasks = [];
     for (const [botId, entry] of botManager.clients) {
       if (!entry.client.isReady()) continue;
       for (const guild of entry.client.guilds.cache.values()) {
-        try { await botManager.syncSlashCommands(botId, guild.id, true); } catch {}
+        tasks.push({ label: `repair-slash:${guild.id}`, run: () => botManager.syncSlashCommands(botId, guild.id, true) });
       }
-      try { await botManager.syncGlobalCommands(botId); } catch {}
-      try { await botManager.applyBotAbout(botId, entry); } catch {}
+      tasks.push({ label: `repair-global:${botId}`, run: () => botManager.syncGlobalCommands(botId, { respectCooldown: true }) });
+      tasks.push({ label: `repair-about:${botId}`, optionalOnRateLimit: true, run: () => botManager.applyBotAbout(botId, entry) });
     }
+    await sq.runSequentialQueue(tasks, { initialDelayMs: 0, gapMs: 600, jitterMs: 200, store });
   }, 10 * 60000);
 
-  // Arrêt propre : sauvegarde finale + déconnexion des bots
+  // Arrêt propre : horodatage + sauvegarde finale + déconnexion des bots
   async function shutdown() {
+    try { store.settings.set('last_shutdown_at', String(Date.now())); } catch {}
     try { await backup.upload(store.db); }
     catch (e) { console.error('[BotDev] Sauvegarde finale :', e.message); }
     try { await botManager.stopAll(); } catch {}

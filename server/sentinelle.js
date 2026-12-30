@@ -134,15 +134,29 @@ async function observer(deps = {}) {
     }
   } catch {}
 
-  // 5. Discord joignable ?
+  // 5. Discord joignable ? (éviter une sonde REST supplémentaire si un bouclier 429 est déjà actif)
   try {
-    const reseau = await require('./netprobe').mesurer({ fetch: deps.fetch });
-    resultat.reseau = reseau.etat;
-    if (reseau.etat !== 'ok') {
-      const texte = reseau.etat === 'discord-limite-de-debit'
-        ? 'Discord limite l’adresse IP de cet hébergeur (HTTP 429). Le bot ne pourra pas se connecter tant que la limite dure.'
-        : 'Discord est injoignable depuis cet hébergeur (' + reseau.etat + ').';
-      resultat.problemes.push({ cle: 'reseau-' + reseau.etat, gravite: 'critique', texte });
+    let anti429 = null;
+    try { anti429 = typeof botManager.getAnti429State === 'function' ? botManager.getAnti429State() : null; } catch {}
+    if (anti429) resultat.anti429 = anti429;
+    if (anti429 && (anti429.restCooldownActive || anti429.gatewayCooldownActive)) {
+      resultat.reseau = 'discord-limite-de-debit';
+      if (anti429.restCooldownRemainingSec >= 120 || anti429.gatewayCooldownActive) {
+        resultat.problemes.push({
+          cle: 'reseau-discord-limite-de-debit',
+          gravite: 'critique',
+          texte: 'Bouclier anti-429 actif : refroidissement Discord en cours pour protéger l’IP.',
+        });
+      }
+    } else {
+      const reseau = await require('./netprobe').etatReseau({ fetch: deps.fetch });
+      resultat.reseau = reseau.etat;
+      if (reseau.etat !== 'ok') {
+        const texte = reseau.etat === 'discord-limite-de-debit'
+          ? 'Discord limite l’adresse IP de cet hébergeur (HTTP 429). Le bot ne pourra pas se connecter tant que la limite dure.'
+          : 'Discord est injoignable depuis cet hébergeur (' + reseau.etat + ').';
+        resultat.problemes.push({ cle: 'reseau-' + reseau.etat, gravite: 'critique', texte });
+      }
     }
   } catch {}
 

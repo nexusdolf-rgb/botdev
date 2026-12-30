@@ -25,6 +25,26 @@ let queue = [];             // [{ task, resolve, reject, key, addedAt }]
 let active = 0;
 let lastStart = 0;
 let processing = false;
+let cooldownTimer = null;
+
+function getRestWaitMs() {
+  try {
+    const startupQueue = require('./discord/startupQueue');
+    const store = require('./db');
+    return startupQueue.getRestCooldownMs(store);
+  } catch { return 0; }
+}
+
+function noteRateLimitError(err, key) {
+  try {
+    const startupQueue = require('./discord/startupQueue');
+    const waitMs = startupQueue.extractRateLimitWaitMs(err, startupQueue.DEFAULT_RATE_PAUSE_MS);
+    if (waitMs > 0) {
+      const store = require('./db');
+      startupQueue.recordRestRateLimit({ retryAfterMs: waitMs, route: key }, { store });
+    }
+  } catch {}
+}
 
 const stats = {
   processed: 0,   // tâches terminées (succès)
@@ -41,6 +61,14 @@ async function pump() {
   processing = true;
   try {
     while (queue.length && active < CONCURRENCY) {
+      const restWaitMs = getRestWaitMs();
+      if (restWaitMs > 0) {
+        if (!cooldownTimer) {
+          cooldownTimer = setTimeout(() => { cooldownTimer = null; pump(); }, Math.min(restWaitMs, 30000));
+          if (cooldownTimer && typeof cooldownTimer.unref === 'function') cooldownTimer.unref();
+        }
+        break;
+      }
       // Lissage : on espace les départs
       const sinceLast = Date.now() - lastStart;
       if (sinceLast < MIN_INTERVAL_MS) await sleep(MIN_INTERVAL_MS - sinceLast);
@@ -49,9 +77,14 @@ async function pump() {
       active++;
       stats.active = active;
       lastStart = Date.now();
-      const guard = new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), TASK_TIMEOUT_MS));
+      let guardTimer = null;
+      const guard = new Promise((resolve) => {
+        guardTimer = setTimeout(() => resolve({ timeout: true }), TASK_TIMEOUT_MS);
+        if (guardTimer && typeof guardTimer.unref === 'function') guardTimer.unref();
+      });
       Promise.race([item.task(), guard])
         .then((res) => {
+          if (guardTimer) { clearTimeout(guardTimer); guardTimer = null; }
           if (res && res.timeout) {
             console.error(`[Hoxera] ⏱️ Tâche en file trop lente (${item.key}) — abandonnée proprement.`);
             stats.failed++;
@@ -62,6 +95,7 @@ async function pump() {
           }
         })
         .catch((e) => {
+          noteRateLimitError(e, item.key);
           stats.failed++;
           console.error(`[Hoxera] Tâche en file échouée (${item.key}) :`, (e && e.message) || e);
           item.resolve(false);

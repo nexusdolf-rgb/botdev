@@ -3894,6 +3894,8 @@ router.get('/health/bot', (req, res) => {
   // Lecture en cache uniquement (aucun appel réseau dans une route publique).
   let coffre = null;
   try { coffre = require('./coffre').etat(); } catch { /* module absent */ }
+  let anti429 = null;
+  try { anti429 = typeof botManager.getAnti429State === 'function' ? botManager.getAnti429State() : null; } catch {}
   res.json({
     status: 'ok',
     processUptimeMs: Math.round(process.uptime() * 1000),
@@ -3904,6 +3906,7 @@ router.get('/health/bot', (req, res) => {
     sauvegarde,
     veille,
     coffre,
+    anti429,
     // 🛡️ v406i — les clics lents sont désormais COMPTÉS (avant, seul un
     // message dans les journaux Render en gardait la trace). Un compteur qui
     // monte = un traitement à optimiser, visible sans accès aux journaux.
